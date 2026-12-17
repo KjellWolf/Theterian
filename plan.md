@@ -200,6 +200,6 @@ Diese Datei liegt neben der README und ist die verbindliche Liste aller Anforder
 
 ### Externe Release-Schritte
 
-- [ ] Pre-Release `v1.0.0-rc.1`: Aktualisierte Docker-, Go-, Node.js- und Playwright-Versionen validieren, Commit und Tag veröffentlichen sowie CI, Image und Release-Artefakte prüfen. Das Pre-Release darf `latest` nicht überschreiben.
+- [x] Pre-Release `v1.0.0-rc.1`: Aktualisierte Docker-, Go-, Node.js- und Playwright-Versionen validiert; Commit und Tag veröffentlicht, CI und Image-Publikation erfolgreich, Release-Artefakte anhand der SHA-256-Prüfsummen geprüft. Das Pre-Release überschreibt `latest` nicht.
 - [ ] R68: Öffentlichen CI-Lauf für den Release prüfen und den 1.0-Tag erst nach erfolgreichem Lauf veröffentlichen.
 - [ ] R75: Version `1.0.0` und vorbereitete Release-Artefakte samt Prüfsummen im öffentlichen Repository veröffentlichen.
