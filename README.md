@@ -2,7 +2,9 @@
 
 Leichtgewichtiges, Docker-basiertes Linux-Verwaltungssystem mit Go-Backend, Agenten, SQLite oder PostgreSQL und mTLS.
 
-PostgreSQL 18 ist der Standard; SQLite steht für die Entwicklung zur Verfügung. Zwischen Datenbanken findet keine automatische Datenübernahme statt.
+PostgreSQL 18 ist der Standard; SQLite steht für die Entwicklung zur Verfügung. Zwischen Datenbanken findet keine automatische Datenübernahme statt. Compose verwendet PostgreSQL 18.7; ein Wechsel auf PostgreSQL 19 erfordert eine separate Datenmigration und ein geprüftes Backup.
+
+Der Container-Build verwendet Go 1.27.5 und Alpine 3.25; die CI verwendet Node.js 26.15.0, npm 12.2.3 und die im Lockfile festgelegte Playwright-Version. Node.js wird nicht im Laufzeit-Image benötigt.
 
 ## Lokale Befehle
 
@@ -27,6 +29,8 @@ Port 80 wird nicht veröffentlicht und es gibt keinen HTTP-Redirect; die Browser
 ## Erstinstallation mit Compose
 
 Für die Installation werden nur `compose.yaml` und `.env.example` aus derselben Version benötigt. Das Image `ghcr.io/kjellwolf/theterian:latest` muss veröffentlicht und für den Nutzer lesbar sein; ansonsten ist ein entsprechendes `docker login` nötig. Ein erfolgreicher Tag-Release veröffentlicht das Image über den Release-Workflow; die Paket-Sichtbarkeit wird in GHCR verwaltet.
+
+Pre-Releases veröffentlichen ausschließlich ihr versionsspezifisches Image und aktualisieren `latest` nicht. Für ein veröffentlichtes Pre-Release dessen Tag explizit in `.env` setzen, z. B. `THETHERIAN_IMAGE=ghcr.io/kjellwolf/theterian:v1.0.0-rc.1`. Pre-Releases sind nicht für den produktiven Einsatz freigegeben.
 
 1. `.env.example` als `.env` kopieren. Ein starkes, individuelles `POSTGRES_PASSWORD` setzen und die beiden Adressen anpassen:
 
