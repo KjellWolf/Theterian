@@ -28,6 +28,8 @@ Port 80 wird nicht veröffentlicht und es gibt keinen HTTP-Redirect; die Browser
 
 Für die Installation werden nur `compose.yaml` und `.env.example` aus derselben Version benötigt. Das Image `ghcr.io/kjellwolf/theterian:latest` muss veröffentlicht und für den Nutzer lesbar sein; ansonsten ist ein entsprechendes `docker login` nötig. Ein erfolgreicher Tag-Release veröffentlicht das Image über den Release-Workflow; die Paket-Sichtbarkeit wird in GHCR verwaltet.
 
+Pull Requests bauen das Image nur zur Prüfung. Zum Veröffentlichen muss ein neues `v`-Tag auf einen Commit mit dem Release-Workflow gesetzt und gepusht werden; nach erfolgreichem Build veröffentlicht der Workflow das Image unter dem Tag und als `latest`. Bereits vorhandene Tags verwenden weiterhin den Workflow ihres jeweiligen Commits.
+
 1. `.env.example` als `.env` kopieren. Ein starkes, individuelles `POSTGRES_PASSWORD` setzen und die beiden Adressen anpassen:
 
    ```dotenv
