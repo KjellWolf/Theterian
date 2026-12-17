@@ -1,0 +1,19 @@
+apiVersion: thetherian/v1
+kind: Runbook
+name: patch-server
+description: Aktualisiert Pakete und startet nur neu, wenn der Host einen Neustart verlangt.
+steps:
+  - name: Pakete aktualisieren
+    module: update-packages
+    with:
+      upgrade_mode: safe
+  - name: Neustart prüfen
+    module: reboot-required
+    register: reboot_check
+  - if: "reboot_check.changed"
+    then:
+      - name: Host neu starten
+        module: reboot-host
+    else:
+      - name: Laufzeit anzeigen
+        module: show-uptime

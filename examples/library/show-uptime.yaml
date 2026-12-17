@@ -1,0 +1,11 @@
+apiVersion: thetherian/v1
+kind: Module
+name: show-uptime
+description: Zeigt die Laufzeit des Hosts an.
+variants:
+  generic:
+    steps:
+      - name: Laufzeit anzeigen
+        module: command
+        with:
+          cmd: uptime

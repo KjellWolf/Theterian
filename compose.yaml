@@ -1,0 +1,33 @@
+services:
+  thetherian:
+    build: .
+    pull_policy: build
+    container_name: thetherian
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DB_PATH: /data/thetherian.db
+      MIGRATIONS_DIR: /app/migrations
+      PKI_DIR: /data/pki
+      WEB_HTTPS_ADDR: :443
+      AGENT_DEPLOY_ADDR: :44322
+      AGENT_CONNECTION_ADDR: :44323
+      TZ: ${TZ:-Europe/Berlin}
+    ports:
+      - "${WEB_BIND_ADDRESS:-0.0.0.0}:${WEB_HOST_PORT:-443}:443"
+      - "44322:44322"
+      - "44323:44323"
+    volumes:
+      - thetherian-data:/data
+      - ./audit:/data/audit
+      - ./migrations:/app/migrations:ro
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z 127.0.0.1 443 && nc -z 127.0.0.1 44322 && nc -z 127.0.0.1 44323"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+volumes:
+  thetherian-data:

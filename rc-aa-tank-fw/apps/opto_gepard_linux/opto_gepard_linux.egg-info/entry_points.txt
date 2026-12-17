@@ -1,0 +1,2 @@
+[console_scripts]
+opto-gepard = opto_gepard.main:main

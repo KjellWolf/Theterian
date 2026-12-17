@@ -1,0 +1,10 @@
+.env
+/bin/
+/data/
+audit/
+*.db
+*.db-shm
+*.db-wal
+dist/
+tmp/
+backups/

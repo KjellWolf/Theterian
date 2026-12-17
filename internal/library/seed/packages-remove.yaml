@@ -1,0 +1,17 @@
+apiVersion: thetherian/v1
+kind: Module
+name: packages-remove
+description: Entfernt ein Paket mit dem Paketmanager des Systems.
+params:
+  - name: package
+    type: list
+    default: [curl]
+    description: Name eines oder mehrerer Pakete.
+variants:
+  generic:
+    steps:
+      - name: Paket entfernen
+        module: package
+        with:
+          name: "{{ package }}"
+          state: absent

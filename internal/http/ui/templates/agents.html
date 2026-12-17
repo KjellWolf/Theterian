@@ -1,0 +1,243 @@
+{{define "content"}}
+<header class="page-header"><div><div class="eyebrow">{{T "agents.eyebrow"}}</div><h1>{{T "nav.agents"}}</h1><p class="panel-note">{{T "agents.lead"}}</p></div><div class="signal"><span class="dot"></span>{{T "agents.api_online"}}</div></header>
+      <section class="panel deployment-panel"><h2>{{T "agents.deploy_title"}}</h2><div class="downloads"><button class="upgrade-button" id="upgrade-all" type="button">{{T "agents.upgrade_all"}}</button><span class="upgrade-feedback" id="upgrade-feedback" aria-live="polite"></span></div></section>
+        <button class="agent-updates" id="agent-updates" type="button" hidden><span><strong>{{T "agents.updates_title"}}</strong><small id="agent-updates-state">{{T "agents.updates_done"}}</small></span><span class="update-count success"><strong id="upgrade-finished">0</strong> {{T "agents.count_success"}}</span><span class="update-count failure"><strong id="upgrade-errors-count">0</strong> {{T "agents.count_failed"}}</span></button>
+        <dialog class="update-dialog" id="update-dialog"><div class="dialog-heading"><div><h2>{{T "agents.updates_title"}}</h2><p class="panel-note" id="update-dialog-summary"></p></div><button class="dialog-close" id="update-dialog-close" type="button" aria-label="{{T "agents.close_window"}}">{{T "agents.close"}}</button></div><div id="upgrade-errors"></div></dialog>
+      <section class="panel workspace-panel"><div class="tab-list" role="tablist" aria-label="{{T "agents.tabs_aria"}}"><button class="tab-button active" type="button" role="tab" aria-selected="true" aria-controls="agents-tab" data-tab="agents-tab">{{T "agents.tab_agents"}}</button><button class="tab-button" type="button" role="tab" aria-selected="false" aria-controls="groups-tab" data-tab="groups-tab">{{T "agents.tab_groups"}}</button><button class="tab-button" type="button" role="tab" aria-selected="false" aria-controls="enrollment-tab" data-tab="enrollment-tab">{{T "agents.tab_enrollment"}}</button></div><div class="tab-panel active" id="agents-tab" role="tabpanel"><div class="section-heading"><div><h2>{{T "agents.tab_agents"}}</h2><p class="panel-note">{{T "agents.agents_note"}}</p></div><span class="refresh-note">{{T "agents.refresh_note"}}</span></div><input class="search-input" id="agent-search" type="search" placeholder="{{T "agents.search_placeholder"}}" aria-label="{{T "agents.search_aria"}}"><datalist id="group-options"></datalist><div id="agents"><div class="empty">{{T "agents.no_agents"}}</div></div></div><div class="tab-panel" id="groups-tab" role="tabpanel" hidden><div class="section-heading"><div><h2>{{T "agents.tab_groups"}}</h2><p class="panel-note">{{T "agents.groups_note"}}</p></div></div><form class="inline" id="group-form"><input id="group-name" placeholder="{{T "agents.group_name_placeholder"}}" required><button type="submit">{{T "agents.create_group"}}</button></form><div id="groups"><div class="empty">{{T "agents.no_groups"}}</div></div></div><div class="tab-panel" id="enrollment-tab" role="tabpanel" hidden><section id="enrollment-panel"><h2>{{T "agents.enrollment_title"}}</h2><p class="panel-note">{{T "agents.enrollment_warning"}}</p><div class="downloads"><button type="button" id="create-enrollment" disabled>{{T "agents.enrollment_create"}}</button></div><p class="panel-note" id="enrollment-feedback" aria-live="polite"></p><p class="panel-note" id="enrollment-config-error" role="alert"></p><div class="command-row"><code id="install-command"></code><button type="button" id="copy-command" disabled>{{T "agents.copy"}}</button></div><p class="panel-note">{{T "agents.enrollment_finish"}}</p><div id="install-links"><div class="empty">{{T "agents.install_links_empty"}}</div></div></section></div></section>
+{{end}}
+{{define "scripts"}}
+<script>
+const escapeHTML = value => String(value ?? '').replace(/[&<>'"]/g, character => ({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[character]));
+    async function request(path, options) { const response = await fetch(path, options); if (!response.ok) throw new Error(await response.text()); return response.status === 204 ? null : response.json(); }
+    function safePublicOrigin(value) {
+      if (typeof value !== 'string' || !/^https:\/\/[a-zA-Z0-9.:[\]-]+$/.test(value)) throw new Error('invalid origin');
+      const origin = new URL(value);
+      if (origin.protocol !== 'https:' || !origin.hostname || origin.username || origin.password || origin.pathname !== '/' || origin.search || origin.hash || origin.port === '0') throw new Error('invalid origin');
+      return value;
+    }
+    let enrollmentOrigins = null;
+    (async () => {
+      if (location.protocol !== 'https:') return;
+      const session = await fetch('/_auth/csrf', {cache: 'no-store'});
+      if (!session.ok) return;
+      const ca = await fetch('/api/admin/agent-ca', {cache: 'no-store'});
+      if (!ca.ok || !(ca.headers.get('content-type') || '').startsWith('application/x-pem-file')) return;
+      document.querySelector('#enrollment-panel').hidden = false;
+      try {
+        const settings = await request('/api/settings/server', {cache: 'no-store'});
+        const enrollmentOrigin = safePublicOrigin(settings.enrollment_public_origin);
+        const agentOrigin = safePublicOrigin(settings.agent_public_origin);
+        enrollmentOrigins = {agentOrigin, enrollmentOrigin};
+        document.querySelector('#onboarding-create').disabled = false;
+      } catch (error) {
+        document.querySelector('#enrollment-config-error').textContent = t('agents.enrollment_config_error');
+      }
+    })().catch(() => {});
+    document.querySelector('#enrollment-panel').insertAdjacentHTML('afterbegin', '<div id="onboarding-workflow"><div id="onboarding-step-select"><h3>Agent onboarding</h3><label>Groups<input id="onboarding-group-search" list="group-options"></label><div id="onboarding-groups"></div><label>Tags<input id="onboarding-tag-input" list="tag-options"></label><div id="onboarding-tags"></div><button type="button" id="onboarding-create" disabled>Create installation command</button></div><div id="onboarding-step-command" hidden><h3>Install command</h3><div class="command-row"><code id="onboarding-command"></code><button type="button" id="onboarding-copy">Copy</button></div><button type="button" id="onboarding-wait">Host installed</button></div><div id="onboarding-step-wait" hidden><h3>Waiting for host</h3><p id="onboarding-status">Waiting for host</p><button type="button" id="onboarding-cancel">Cancel</button><button type="button" id="onboarding-ok" hidden>OK</button><button type="button" id="onboarding-next" hidden>Enroll next server</button></div></div>');
+    document.querySelector('#onboarding-copy').disabled = true;
+    document.querySelector('#enrollment-panel > .downloads')?.setAttribute('hidden', '');
+    const onboardingPanel = document.querySelector('#onboarding-workflow');
+    const onboardingDialog = document.createElement('dialog');
+    onboardingDialog.id = 'onboarding-workflow-dialog';
+    onboardingDialog.innerHTML = onboardingPanel.innerHTML;
+    onboardingPanel.replaceWith(onboardingDialog);
+    document.querySelector('#enrollment-panel').insertAdjacentHTML('afterbegin', '<button type="button" class="upgrade-button" id="onboarding-open">Agent onboarding</button>');
+    document.querySelector('#onboarding-open').addEventListener('click', () => onboardingDialog.showModal());
+    [...document.querySelector('#enrollment-panel').children].filter(item => item !== onboardingDialog && item.id !== 'onboarding-open').forEach(item => { item.hidden = true; });
+    document.querySelector('#create-enrollment').dataset.workflow = 'true';
+    document.querySelector('#create-enrollment').addEventListener('click', async event => {
+      const button = event.currentTarget;
+      if (button.dataset.workflow) return;
+      const feedback = document.querySelector('#enrollment-feedback');
+      const command = document.querySelector('#install-command');
+      const copy = document.querySelector('#copy-command');
+      button.disabled = true; command.textContent = ''; copy.disabled = true; feedback.textContent = '';
+      try {
+        if (!enrollmentOrigins) throw new Error('invalid origins');
+        let result;
+        try { result = await request('/api/admin/agent-installs', {method: 'POST', cache: 'no-store', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ttl_seconds: 900, max_downloads: 2})}); }
+        catch (error) { result = await request('/api/admin/enrollment-tokens', {method: 'POST', cache: 'no-store', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ttl_seconds: 900})}); }
+        if ((!result.secret && !result.token) || !/^sha256\/\/[A-Za-z0-9+/]{43}=$/.test(result.server_pin) || btoa(atob(result.server_pin.slice(8))) !== result.server_pin.slice(8)) throw new Error('invalid bootstrap data');
+        const {agentOrigin, enrollmentOrigin} = enrollmentOrigins;
+        const pin = result.server_pin;
+        if (result.secret) {
+          const installURL = enrollmentOrigin + result.install_path;
+          if (!/^[a-f0-9]{64}$/.test(result.ca_sha256)) throw new Error('invalid CA digest');
+          const caURL = `${enrollmentOrigin}/api/enrollment/ca`;
+          command.textContent = `workdir=$(mktemp -d) && trap 'rm -rf "$workdir"' EXIT && wget --no-check-certificate -qO "$workdir/ca.pem" '${caURL}' && printf '%s  %s\\n' '${result.ca_sha256}' "$workdir/ca.pem" | sha256sum -c - && wget --ca-certificate="$workdir/ca.pem" -qO "$workdir/install.sh" '${installURL}' && chmod 700 "$workdir/install.sh" && sudo "$workdir/install.sh"`;
+        } else {
+          command.textContent = `( umask 077; sudo -v || exit 1; command -v curl >/dev/null && curl --disable --help all | grep -q -- --pinnedpubkey || { echo 'curl SPKI pinning is required' >&2; exit 1; }; workdir=$(mktemp -d) || exit 1; trap 'rm -rf "$workdir"' EXIT; status=$(curl --disable --silent --show-error --proto '=https' --noproxy '*' --insecure --pinnedpubkey '${pin}' --output "$workdir/ca.pem" --write-out '%{http_code}' '${enrollmentOrigin}/api/enrollment/ca') || { echo 'CA download failed: certificate pin mismatch or unsupported curl; generate a new command' >&2; exit 1; }; [ "$status" = 200 ] || { echo 'CA download failed' >&2; exit 1; }; status=$(curl --disable --silent --show-error --proto '=https' --noproxy '*' --cacert "$workdir/ca.pem" --pinnedpubkey '${pin}' --output "$workdir/install.sh" --write-out '%{http_code}' '${enrollmentOrigin}/api/deployment/install.sh') || { echo 'Installer download failed: certificate or pin mismatch; generate a new command' >&2; exit 1; }; [ "$status" = 200 ] || { echo 'Installer download failed' >&2; exit 1; }; printf '%s\\n' '${result.token}' | sudo -n env THETHERIAN_SERVER_URL='${agentOrigin}' THETHERIAN_ENROLLMENT_URL='${enrollmentOrigin}' THETHERIAN_UPGRADE_URL='${agentOrigin}' THETHERIAN_SERVER_CA_FILE="$workdir/ca.pem" THETHERIAN_SERVER_SPKI_PIN='${pin}' sh "$workdir/install.sh" )`;
+        }
+        copy.disabled = false;
+        feedback.textContent = t('agents.enrollment_expires', {time: new Date(result.expires_at * 1000).toLocaleString(i18n.tag)});
+      } catch (error) { feedback.textContent = t('agents.enrollment_failed'); }
+      finally { button.disabled = false; }
+    });
+    let onboardingInstallID = '';
+    let onboardingPoll;
+    const onboardingSelection = {groups: new Set(), tags: new Set()};
+    function renderOnboardingTargets() {
+      const query = document.querySelector('#onboarding-group-search').value.trim().toLowerCase();
+      document.querySelector('#onboarding-groups').innerHTML = cachedGroups.filter(group => !query || group.name.toLowerCase().includes(query)).map(group => `<label><input type="checkbox" value="${escapeHTML(group.id)}" data-onboarding-group ${onboardingSelection.groups.has(group.id) ? 'checked' : ''}>${escapeHTML(group.name)}</label>`).join('');
+      document.querySelector('#onboarding-tags').innerHTML = [...onboardingSelection.tags].map(tag => `<button type="button" data-onboarding-tag="${escapeHTML(tag)}">${escapeHTML(tag)} ×</button>`).join('');
+    }
+    function resetOnboarding() {
+      clearInterval(onboardingPoll); onboardingInstallID = ''; onboardingSelection.groups.clear(); onboardingSelection.tags.clear();
+      document.querySelector('#onboarding-step-select').hidden = false; document.querySelector('#onboarding-step-command').hidden = true; document.querySelector('#onboarding-step-wait').hidden = true; document.querySelector('#onboarding-group-search').value = ''; document.querySelector('#onboarding-tag-input').value = ''; renderOnboardingTargets();
+    }
+    async function pollOnboarding() {
+      try {
+        const status = await request(`/api/admin/agent-installs/${encodeURIComponent(onboardingInstallID)}`);
+        const label = document.querySelector('#onboarding-status');
+        label.textContent = status.status === 'active' ? `Host active${status.agent_id ? `: ${status.agent_id}` : ''}` : status.status === 'stale' ? 'Host stale after 5 minutes' : status.status === 'revoked' ? 'Enrollment cancelled' : 'Waiting for host';
+        if (status.status === 'active' || status.status === 'stale' || status.status === 'revoked') { clearInterval(onboardingPoll); document.querySelector('#onboarding-ok').hidden = status.status !== 'active'; document.querySelector('#onboarding-next').hidden = false; }
+      } catch (error) { document.querySelector('#onboarding-status').textContent = error.message; }
+    }
+    document.querySelector('#onboarding-group-search').addEventListener('input', renderOnboardingTargets);
+    document.querySelector('#onboarding-groups').addEventListener('change', event => { if (!event.target.matches('[data-onboarding-group]')) return; event.target.checked ? onboardingSelection.groups.add(event.target.value) : onboardingSelection.groups.delete(event.target.value); });
+    document.querySelector('#onboarding-tag-input').addEventListener('change', event => { const tag = event.target.value.trim(); if (tag) onboardingSelection.tags.add(tag); event.target.value = ''; renderOnboardingTargets(); });
+    document.querySelector('#onboarding-tags').addEventListener('click', event => { const tag = event.target.dataset.onboardingTag; if (tag) { onboardingSelection.tags.delete(tag); renderOnboardingTargets(); } });
+    document.querySelector('#onboarding-wait').addEventListener('click', () => { document.querySelector('#onboarding-step-command').hidden = true; document.querySelector('#onboarding-step-wait').hidden = false; pollOnboarding(); onboardingPoll = setInterval(pollOnboarding, 5000); });
+    document.querySelector('#onboarding-cancel').addEventListener('click', async () => { if (!onboardingInstallID) return; await request(`/api/admin/agent-installs/${encodeURIComponent(onboardingInstallID)}/revoke`, {method: 'POST'}); pollOnboarding(); });
+    document.querySelector('#onboarding-ok').addEventListener('click', () => { onboardingDialog.close(); document.querySelector('[data-tab="agents-tab"]').click(); });
+    document.querySelector('#onboarding-next').addEventListener('click', resetOnboarding);
+    document.querySelector('#onboarding-copy').addEventListener('click', async event => { await navigator.clipboard.writeText(document.querySelector('#onboarding-command').textContent); event.currentTarget.textContent = 'Copied'; });
+    const originalCreateEnrollment = document.querySelector('#onboarding-create');
+    const legacyCreateEnrollment = document.querySelector('#create-enrollment');
+    originalCreateEnrollment.addEventListener('click', () => {
+      if (!enrollmentOrigins) return;
+      originalCreateEnrollment.disabled = true;
+      request('/api/admin/agent-installs', {method: 'POST', cache: 'no-store', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ttl_seconds: 900, max_downloads: 1, group_ids: [...onboardingSelection.groups], tags: [...onboardingSelection.tags]})}).then(result => { onboardingInstallID = result.id; const installURL = enrollmentOrigins.enrollmentOrigin + result.install_path; const caURL = `${enrollmentOrigins.enrollmentOrigin}/api/enrollment/ca`; document.querySelector('#onboarding-command').textContent = `workdir=$(mktemp -d) && trap 'rm -rf "$workdir"' EXIT && wget --no-check-certificate -qO "$workdir/ca.pem" '${caURL}' && printf '%s  %s\\n' '${result.ca_sha256}' "$workdir/ca.pem" | sha256sum -c - && wget --ca-certificate="$workdir/ca.pem" -qO "$workdir/install.sh" '${installURL}' && chmod 700 "$workdir/install.sh" && sudo "$workdir/install.sh"`; document.querySelector('#onboarding-copy').disabled = false; document.querySelector('#onboarding-step-select').hidden = true; document.querySelector('#onboarding-step-command').hidden = false; }).catch(error => { document.querySelector('#enrollment-feedback').textContent = error.message; originalCreateEnrollment.disabled = false; });
+    });
+    let cachedAgents = [];
+    const statusLabels = {pending: t('agents.status_pending'), approved: t('agents.status_online'), active: t('agents.status_online'), rejected: t('agents.status_rejected'), offline: t('agents.status_offline')};
+    async function addAgentTag(agentID) { const input = document.querySelector(`#agent-tag-${agentID}`); const agent = cachedAgents.find(item => item.id === agentID); const tag = input.value.trim(); if (!agent || !tag) return; await request(`/api/agents/${agentID}/tags`, {method: 'PUT', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({tags: [...new Set([...(agent.tags || []), tag])]})}); await refresh(); }
+    function groupName(groupID) { const group = cachedGroups.find(item => item.id === groupID); return group ? group.name : groupID; }
+    function agentName(agentID) { const agent = cachedAgents.find(item => item.id === agentID); return agent ? agent.hostname : agentID; }
+    function renderGroupResults(group) { const query = document.querySelector(`#group-search-${group.id}`).value.trim().toLowerCase(); const results = cachedAgents.filter(agent => !group.agent_ids.includes(agent.id) && [agent.id, agent.hostname, agent.primary_ip].some(value => String(value || '').toLowerCase().includes(query))); document.querySelector(`#group-results-${group.id}`).innerHTML = results.slice(0, 8).map(agent => `<button type="button" class="member-result" onclick="addAgentToGroup('${agent.id}', '${group.id}')">${escapeHTML(agent.hostname)} · ${escapeHTML(agent.primary_ip || t('agents.unknown'))}</button>`).join(''); }
+    let cachedGroups = [];
+    async function refreshInstallLinks() { return; }
+    async function refresh() { const [agents, groups] = await Promise.all([request('/api/agents'), request('/api/groups')]); cachedAgents = agents; cachedGroups = groups; if (!document.querySelector('#tag-options')) document.body.insertAdjacentHTML('beforeend', '<datalist id="tag-options"></datalist>'); document.querySelector('#group-options').innerHTML = groups.map(group => `<option value="${escapeHTML(group.name)}"></option>`).join(''); document.querySelector('#tag-options').innerHTML = [...new Set(agents.flatMap(agent => agent.tags || []))].sort().map(tag => `<option value="${escapeHTML(tag)}"></option>`).join(''); renderOnboardingTargets(); renderAgents(); renderGroups(); }
+      let currentUpgradeID = '';
+      function upgradeStatusText(upgrade) { if (upgrade.reconnecting > 0) return t('agents.status_reconnecting', {count: upgrade.reconnecting}); if (upgrade.running > 0) return t('agents.status_running', {count: upgrade.running}); if (upgrade.queued > 0) return t('agents.status_queued', {count: upgrade.queued}); return t('agents.status_done'); }
+      async function refreshUpgrade() { const upgrade = await request('/api/upgrades/current'); const notice = document.querySelector('#agent-updates'); const feedback = document.querySelector('#upgrade-feedback'); const isActive = upgrade.status === 'queued' || upgrade.status === 'running'; const hasResults = upgrade.finished > 0 || upgrade.error_count > 0; const hasUpdates = isActive || hasResults; notice.hidden = !hasUpdates; if (isActive) feedback.textContent = `${upgradeStatusText(upgrade)} · ${t('agents.job_id', {id: upgrade.id})}`; else if (!hasResults && upgrade.total > 0) feedback.textContent = t('agents.no_updates'); if (!hasUpdates) { document.querySelector('#upgrade-all').disabled = false; return; } currentUpgradeID = upgrade.id; document.querySelector('#upgrade-finished').textContent = upgrade.finished; document.querySelector('#upgrade-errors-count').textContent = upgrade.error_count; document.querySelector('#agent-updates-state').textContent = isActive ? upgradeStatusText(upgrade) : t('agents.updates_done'); document.querySelector('#upgrade-all').disabled = isActive; }
+      async function showUpgradeDetails(upgradeID) { const details = await request(`/api/upgrades/${upgradeID}`); const errors = details.filter(item => item.status === 'error'); document.querySelector('#update-dialog-summary').textContent = t('agents.summary', {success: details.filter(item => item.status === 'finished').length, failed: errors.length}); document.querySelector('#upgrade-errors').innerHTML = details.map(item => `<div class="upgrade-error ${item.status}"><strong>${escapeHTML(item.hostname)} · ${escapeHTML(item.primary_ip)}</strong><span>${item.status === 'error' ? escapeHTML(item.error) : item.status === 'finished' ? t('agents.item_finished') : item.status === 'running' ? t('agents.item_running') : item.status === 'grace' ? t('agents.item_grace') : t('agents.item_waiting')}</span></div>`).join('') || `<div class="agent-meta">${t('agents.no_job_agents')}</div>`; document.querySelector('#update-dialog').showModal(); }
+      document.querySelector('#upgrade-all').addEventListener('click', async event => { if (!confirm(t('agents.confirm_upgrade'))) return; const button = event.currentTarget; const feedback = document.querySelector('#upgrade-feedback'); button.disabled = true; feedback.textContent = t('agents.job_creating'); try { const upgrade = await request('/api/upgrades', {method: 'POST'}); currentUpgradeID = upgrade.id; feedback.textContent = t('agents.job_created', {total: upgrade.total, id: upgrade.id}); await refreshUpgrade(); } catch (error) { feedback.textContent = error.message.includes('Upgradeauftrag läuft bereits') ? t('agents.job_running') : error.message; button.disabled = false; } });
+      document.querySelector('#agent-updates').addEventListener('click', () => showUpgradeDetails(currentUpgradeID));
+      document.querySelector('#update-dialog-close').addEventListener('click', () => document.querySelector('#update-dialog').close());
+    async function addAgentToGroup(agentID, selectedGroupID) { const input = document.querySelector(`#agent-group-${agentID}`); const group = selectedGroupID ? cachedGroups.find(item => item.id === selectedGroupID) : cachedGroups.find(item => item.name.toLowerCase() === input.value.trim().toLowerCase()); if (!group) { alert(t('agents.no_group_match')); return; } await request(`/api/agents/${agentID}/groups`, {method: 'PUT', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({group_ids: [...new Set([...cachedAgents.find(agent => agent.id === agentID).group_ids, group.id])]})}); await refresh(); }
+    async function changeAgent(id, action) { await request(`/api/agents/${id}/${action}`, {method: 'POST'}); await refresh(); }
+    async function deleteAgent(id) { if (confirm(t('agents.confirm_delete_agent'))) { await request(`/api/agents/${id}`, {method: 'DELETE'}); await refresh(); } }
+    async function deleteGroup(id) { if (confirm(t('agents.confirm_delete_group'))) { await request(`/api/groups/${id}`, {method: 'DELETE'}); await refresh(); } }
+    document.querySelector('#group-form').addEventListener('submit', async event => { event.preventDefault(); const input = document.querySelector('#group-name'); await request('/api/groups', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({name: input.value})}); input.value = ''; await refresh(); });
+    document.querySelector('#copy-command').addEventListener('click', async event => { await navigator.clipboard.writeText(document.querySelector('#install-command').textContent); event.currentTarget.textContent = t('agents.copied'); setTimeout(() => { event.currentTarget.textContent = t('agents.copy'); }, 1600); });
+    document.querySelectorAll('[data-tab]').forEach(button => button.addEventListener('click', () => { document.querySelectorAll('[data-tab]').forEach(item => { item.classList.toggle('active', item === button); item.setAttribute('aria-selected', item === button); }); document.querySelectorAll('.tab-panel').forEach(panel => { const active = panel.id === button.dataset.tab; panel.classList.toggle('active', active); panel.hidden = !active; }); }));
+    const tableStates = {
+      agents: {sort: 'name', direction: 1, page: 0, size: 50, status: 'all', outdated: false},
+      groups: {sort: 'name', direction: 1, page: 0, size: 50}
+    };
+    for (const [kind, state] of Object.entries(tableStates)) {
+      try {
+        const saved = JSON.parse(localStorage.getItem(`thetherian.${kind}.table`) || '{}');
+        if (typeof saved.sort === 'string') state.sort = saved.sort;
+        if (saved.direction === 1 || saved.direction === -1) state.direction = saved.direction;
+        if ([25, 50, 100, 0].includes(saved.size)) state.size = saved.size;
+      } catch (error) { console.warn(error); }
+    }
+    const expandedAgents = new Set();
+    const expandedGroups = new Set();
+    const tableColumns = {
+      agents: [['status', 'table_status'], ['name', 'table_name'], ['hostname', 'label_hostname'], ['ip', 'label_ip'], ['version', 'label_version'], ['update', 'table_update'], ['seen', 'label_last_seen'], ['groups', 'label_groups'], ['tags', 'label_tags']],
+      groups: [['name', 'table_name'], ['description', 'table_description'], ['count', 'table_members']]
+    };
+    function saveTable(kind) {
+      try { localStorage.setItem(`thetherian.${kind}.table`, JSON.stringify(tableStates[kind])); } catch (error) { console.warn(error); }
+    }
+    function tableHeader(kind) {
+      const state = tableStates[kind];
+      return tableColumns[kind].map(([key, label]) => `<th scope="col" aria-sort="${state.sort === key ? state.direction === 1 ? 'ascending' : 'descending' : 'none'}"><button type="button" class="table-sort" data-sort="${key}" data-kind="${kind}">${escapeHTML(t(`agents.${label}`))}<span aria-hidden="true">${state.sort === key ? state.direction === 1 ? ' ▲' : ' ▼' : ''}</span></button></th>`).join('') + `<th scope="col">${escapeHTML(t('agents.table_actions'))}</th>`;
+    }
+    function sortItems(kind, items, values) {
+      const state = tableStates[kind];
+      const getter = values[state.sort] || values.name;
+      return [...items].sort((first, second) => {
+        const left = getter(first), right = getter(second);
+        if (left == null || left === '') return right == null || right === '' ? 0 : 1;
+        if (right == null || right === '') return -1;
+        const comparison = typeof left === 'number' && typeof right === 'number' ? left - right : String(left).localeCompare(String(right), i18n.tag, {numeric: true, sensitivity: 'base'});
+        return comparison * state.direction || String(first.id).localeCompare(String(second.id));
+      });
+    }
+    function paginate(kind, items) {
+      const state = tableStates[kind];
+      const pages = state.size ? Math.max(1, Math.ceil(items.length / state.size)) : 1;
+      state.page = Math.min(state.page, pages - 1);
+      const start = state.size ? state.page * state.size : 0;
+      return {items: state.size ? items.slice(start, start + state.size) : items, start, total: items.length, pages};
+    }
+    function pager(kind, page) {
+      const state = tableStates[kind];
+      return `<div class="table-pager"><label>${escapeHTML(t('agents.table_per_page'))} <select data-size="${kind}">${[25, 50, 100, 0].map(size => `<option value="${size}" ${state.size === size ? 'selected' : ''}>${size || escapeHTML(t('agents.table_all'))}</option>`).join('')}</select></label><span>${escapeHTML(t('agents.table_range', {start: page.total ? page.start + 1 : 0, end: page.start + page.items.length, total: page.total}))}</span><div class="pager-buttons"><button type="button" data-page="previous" data-kind="${kind}" aria-label="${escapeHTML(t('agents.table_previous'))}" ${state.page === 0 ? 'disabled' : ''}>‹</button><button type="button" data-page="next" data-kind="${kind}" aria-label="${escapeHTML(t('agents.table_next'))}" ${state.page >= page.pages - 1 ? 'disabled' : ''}>›</button></div></div>`;
+    }
+    function relativeSeen(timestamp) {
+      if (!timestamp) return escapeHTML(t('agents.never_seen'));
+      const seconds = timestamp - Date.now() / 1000;
+      const units = [[86400, 'day'], [3600, 'hour'], [60, 'minute'], [1, 'second']];
+      const [divisor, unit] = units.find(([value]) => Math.abs(seconds) >= value) || units[units.length - 1];
+      return `<time datetime="${new Date(timestamp * 1000).toISOString()}" title="${escapeHTML(new Date(timestamp * 1000).toLocaleString(i18n.tag))}">${escapeHTML(new Intl.RelativeTimeFormat(i18n.tag, {numeric: 'auto'}).format(Math.round(seconds / divisor), unit))}</time>`;
+    }
+    const agentSearch = document.querySelector('#agent-search');
+    agentSearch.insertAdjacentHTML('afterend', `<div class="agent-filters" role="group" aria-label="${escapeHTML(t('agents.table_filter'))}">${[['all', 'table_all'], ['online', 'status_online'], ['offline', 'status_offline'], ['pending', 'status_pending'], ['rejected', 'status_rejected']].map(([status, label]) => `<button type="button" class="filter-chip" data-status="${status}" aria-pressed="${status === 'all'}">${escapeHTML(t(`agents.${label}`))}</button>`).join('')}<button type="button" class="filter-chip" data-outdated aria-pressed="false">${escapeHTML(t('agents.table_update_required'))}</button></div>`);
+    function renderAgents() {
+      if (document.querySelector('#agents').contains(document.activeElement) && document.activeElement.matches('input')) return;
+      const state = tableStates.agents;
+      const query = agentSearch.value.trim().toLocaleLowerCase();
+      const visible = cachedAgents.filter(agent => {
+        const status = agent.status === 'approved' || agent.status === 'active' ? 'online' : agent.status;
+        return (state.status === 'all' || state.status === status) && (!state.outdated || agent.outdated) && [agent.id, agent.display_name, agent.primary_ip, agent.hostname, agent.agent_version, ...(agent.tags || []), ...(agent.group_ids || []).map(groupName)].some(value => String(value || '').toLocaleLowerCase().includes(query));
+      });
+      const sorted = sortItems('agents', visible, {status: agent => statusLabels[agent.status] || agent.status, name: agent => agent.display_name || agent.hostname, hostname: agent => agent.hostname, ip: agent => agent.primary_ip, version: agent => agent.agent_version, update: agent => Number(agent.outdated), seen: agent => agent.last_seen_at, groups: agent => (agent.group_ids || []).map(groupName).join(', '), tags: agent => (agent.tags || []).join(', ')});
+      const page = paginate('agents', sorted);
+      document.querySelector('#agents').innerHTML = `<div class="dependency-table-wrap agent-table-wrap"><table class="dependency-table agent-table"><thead><tr>${tableHeader('agents')}</tr></thead><tbody>${page.items.map(agent => {
+        const id = escapeHTML(agent.id);
+        const expanded = expandedAgents.has(agent.id);
+        return `<tr><td><span class="status-line"><span class="status-indicator ${escapeHTML(agent.status)}" aria-hidden="true"></span>${escapeHTML(statusLabels[agent.status] || agent.status)}</span></td><td><strong>${escapeHTML(agent.display_name || agent.hostname)}</strong><small>${id}</small></td><td>${escapeHTML(agent.hostname)}</td><td>${escapeHTML(agent.primary_ip || t('agents.unknown'))}</td><td title="${escapeHTML(agent.agent_build || '')}">${escapeHTML(agent.agent_version || t('agents.unknown'))}</td><td>${agent.outdated ? `<span class="table-update">${escapeHTML(t('agents.outdated'))}</span>` : '—'}</td><td>${relativeSeen(agent.last_seen_at)}</td><td>${(agent.group_ids || []).map(groupID => escapeHTML(groupName(groupID))).join(', ') || escapeHTML(t('agents.none'))}</td><td>${(agent.tags || []).map(tag => `<span class="tag">${escapeHTML(tag)}</span>`).join(' ') || escapeHTML(t('agents.none'))}</td><td><div class="table-actions"><button type="button" class="secondary-action" data-expand-agent="${id}" aria-expanded="${expanded}">${escapeHTML(t('agents.table_details'))}</button>${agent.status === 'pending' ? `<button type="button" data-agent-action="approve" data-id="${id}">${escapeHTML(t('agents.approve'))}</button><button type="button" class="danger" data-agent-action="reject" data-id="${id}">${escapeHTML(t('agents.reject'))}</button>` : ''}<button type="button" class="danger" data-agent-action="delete" data-id="${id}">${escapeHTML(t('common.delete'))}</button></div></td></tr>${expanded ? `<tr class="table-detail"><td colspan="10"><div class="table-detail-fields"><div><label for="agent-group-${id}">${escapeHTML(t('agents.label_groups'))}</label><div class="assignment-row"><input list="group-options" id="agent-group-${id}" placeholder="${escapeHTML(t('agents.group_search'))}"><button type="button" class="secondary-action" data-add-group="${id}">${escapeHTML(t('agents.add_to_group'))}</button></div></div><div><label for="agent-tag-${id}">${escapeHTML(t('agents.label_tags'))}</label><div class="assignment-row"><input list="tag-options" id="agent-tag-${id}" placeholder="${escapeHTML(t('agents.add_tag'))}"><button type="button" class="secondary-action" data-add-tag="${id}">${escapeHTML(t('agents.add_tag'))}</button></div></div></div></td></tr>` : ''}`;
+      }).join('') || `<tr><td colspan="10" class="empty">${escapeHTML(t('agents.no_matches'))}</td></tr>`}</tbody></table></div>${pager('agents', page)}`;
+    };
+    function renderGroups() {
+      if (document.querySelector('#groups').contains(document.activeElement) && document.activeElement.matches('input')) return;
+      const sorted = sortItems('groups', cachedGroups, {name: group => group.name, description: group => group.description, count: group => (group.agent_ids || []).length});
+      const page = paginate('groups', sorted);
+      document.querySelector('#groups').innerHTML = `<div class="dependency-table-wrap agent-table-wrap"><table class="dependency-table group-table"><thead><tr>${tableHeader('groups')}</tr></thead><tbody>${page.items.map(group => {
+        const id = escapeHTML(group.id), expanded = expandedGroups.has(group.id);
+        return `<tr><td><strong>${escapeHTML(group.name)}</strong></td><td>${escapeHTML(group.description || t('agents.no_description'))}</td><td>${(group.agent_ids || []).length}</td><td><div class="table-actions"><button type="button" class="secondary-action" data-expand-group="${id}" aria-expanded="${expanded}">${escapeHTML(t('agents.table_members'))}</button><button type="button" class="danger" data-delete-group="${id}">${escapeHTML(t('common.delete'))}</button></div></td></tr>${expanded ? `<tr class="table-detail"><td colspan="4"><div class="group-members">${(group.agent_ids || []).map(agentID => `<span class="member">${escapeHTML(agentName(agentID))}</span>`).join('') || `<span class="agent-meta">${escapeHTML(t('agents.no_members'))}</span>`}</div><input class="group-search" id="group-search-${id}" placeholder="${escapeHTML(t('agents.search_members'))}" aria-label="${escapeHTML(t('agents.search_members'))}"><div class="group-results" id="group-results-${id}"></div></td></tr>` : ''}`;
+      }).join('') || `<tr><td colspan="4" class="empty">${escapeHTML(t('agents.no_groups'))}</td></tr>`}</tbody></table></div>${pager('groups', page)}`;
+      page.items.filter(group => expandedGroups.has(group.id)).forEach(group => document.getElementById(`group-search-${group.id}`).addEventListener('input', () => renderGroupResults(group)));
+    };
+    document.querySelector('.workspace-panel').addEventListener('click', event => {
+      const button = event.target.closest('button');
+      if (!button) return;
+      const {sort, kind, page, status, expandAgent, expandGroup, agentAction, id, addGroup, addTag, deleteGroup: groupID} = button.dataset;
+      if (sort) { const state = tableStates[kind]; state.direction = state.sort === sort ? -state.direction : 1; state.sort = sort; state.page = 0; saveTable(kind); (kind === 'agents' ? renderAgents : renderGroups)(); }
+      if (page) { tableStates[kind].page += page === 'next' ? 1 : -1; (kind === 'agents' ? renderAgents : renderGroups)(); }
+      if (status) { tableStates.agents.status = status; tableStates.agents.page = 0; document.querySelectorAll('[data-status]').forEach(item => item.setAttribute('aria-pressed', item.dataset.status === status)); renderAgents(); }
+      if ('outdated' in button.dataset) { tableStates.agents.outdated = !tableStates.agents.outdated; tableStates.agents.page = 0; button.setAttribute('aria-pressed', tableStates.agents.outdated); renderAgents(); }
+      if (expandAgent) { expandedAgents.has(expandAgent) ? expandedAgents.delete(expandAgent) : expandedAgents.add(expandAgent); renderAgents(); }
+      if (expandGroup) { expandedGroups.has(expandGroup) ? expandedGroups.delete(expandGroup) : expandedGroups.add(expandGroup); renderGroups(); }
+      if (agentAction) { if (agentAction === 'delete') deleteAgent(id); else changeAgent(id, agentAction); }
+      if (addGroup) addAgentToGroup(addGroup);
+      if (addTag) addAgentTag(addTag);
+      if (groupID) deleteGroup(groupID);
+    });
+    document.querySelector('.workspace-panel').addEventListener('change', event => {
+      const kind = event.target.dataset.size;
+      if (!kind) return;
+      tableStates[kind].size = Number(event.target.value); tableStates[kind].page = 0; saveTable(kind); (kind === 'agents' ? renderAgents : renderGroups)();
+    });
+    agentSearch.addEventListener('input', () => { tableStates.agents.page = 0; renderAgents(); });
+    refresh().catch(error => console.error(error));
+    refreshUpgrade();
+    setInterval(refresh, 10000);
+    setInterval(refreshUpgrade, 3000);
+</script>
+{{end}}

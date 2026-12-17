@@ -1,0 +1,1 @@
+INSERT OR IGNORE INTO settings (key, value) VALUES ('cve_scan_interval_hours', '24');

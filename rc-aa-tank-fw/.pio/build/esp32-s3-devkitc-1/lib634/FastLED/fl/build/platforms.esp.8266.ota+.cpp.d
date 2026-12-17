@@ -1,0 +1,36 @@
+.pio/build/esp32-s3-devkitc-1/lib634/FastLED/fl/build/platforms.esp.8266.ota+.cpp.o: \
+ .pio/libdeps/esp32-s3-devkitc-1/FastLED/src/fl/build/platforms.esp.8266.ota+.cpp \
+ .pio/libdeps/esp32-s3-devkitc-1/FastLED/src/platforms/new.h \
+ .pio/libdeps/esp32-s3-devkitc-1/FastLED/src/platforms/arm/is_arm.h \
+ .pio/libdeps/esp32-s3-devkitc-1/FastLED/src/platforms/arm/lpc/is_lpc.h \
+ .pio/libdeps/esp32-s3-devkitc-1/FastLED/src/platforms/arm/nrf51/is_nrf51.h \
+ .pio/libdeps/esp32-s3-devkitc-1/FastLED/src/platforms/arm/nrf52/is_nrf52.h \
+ .pio/libdeps/esp32-s3-devkitc-1/FastLED/src/platforms/arm/renesas/is_renesas.h \
+ .pio/libdeps/esp32-s3-devkitc-1/FastLED/src/platforms/arm/rp/is_rp2040.h \
+ .pio/libdeps/esp32-s3-devkitc-1/FastLED/src/platforms/arm/sam/is_sam.h \
+ .pio/libdeps/esp32-s3-devkitc-1/FastLED/src/platforms/arm/samd/is_samd.h \
+ .pio/libdeps/esp32-s3-devkitc-1/FastLED/src/platforms/arm/same53/is_same53.h \
+ .pio/libdeps/esp32-s3-devkitc-1/FastLED/src/platforms/arm/silabs/is_silabs.h \
+ .pio/libdeps/esp32-s3-devkitc-1/FastLED/src/platforms/arm/stm32/is_stm32.h \
+ .pio/libdeps/esp32-s3-devkitc-1/FastLED/src/platforms/arm/teensy/is_teensy.h \
+ .pio/libdeps/esp32-s3-devkitc-1/FastLED/src/platforms/esp/new.h \
+ .pio/libdeps/esp32-s3-devkitc-1/FastLED/src/fl/stl/has_include.h \
+ .pio/libdeps/esp32-s3-devkitc-1/FastLED/src/fl/system/arduino.h \
+ .pio/libdeps/esp32-s3-devkitc-1/FastLED/src/platforms/is_platform.h \
+ .pio/libdeps/esp32-s3-devkitc-1/FastLED/src/platforms/apollo3/is_apollo3.h \
+ .pio/libdeps/esp32-s3-devkitc-1/FastLED/src/platforms/arm/rp/is_rp.h \
+ .pio/libdeps/esp32-s3-devkitc-1/FastLED/src/platforms/arm/rp/is_rp2350.h \
+ .pio/libdeps/esp32-s3-devkitc-1/FastLED/src/platforms/avr/is_avr.h \
+ .pio/libdeps/esp32-s3-devkitc-1/FastLED/src/platforms/ci13xx/is_ci13xx.h \
+ .pio/libdeps/esp32-s3-devkitc-1/FastLED/src/platforms/esp/is_esp.h \
+ .pio/libdeps/esp32-s3-devkitc-1/FastLED/src/platforms/esp/esp_version.h \
+ /home/kjellwolf/.platformio/packages/framework-arduinoespressif32@3.20017.241212+sha.dcc1105b/tools/sdk/esp32s3/include/esp_common/include/esp_idf_version.h \
+ /home/kjellwolf/.platformio/packages/framework-arduinoespressif32@3.20017.241212+sha.dcc1105b/tools/sdk/esp32s3/qio_opi/include/sdkconfig.h \
+ .pio/libdeps/esp32-s3-devkitc-1/FastLED/src/platforms/posix/is_posix.h \
+ .pio/libdeps/esp32-s3-devkitc-1/FastLED/src/platforms/stub/is_stub.h \
+ .pio/libdeps/esp32-s3-devkitc-1/FastLED/src/platforms/wasm/is_wasm.h \
+ .pio/libdeps/esp32-s3-devkitc-1/FastLED/src/platforms/win/is_win.h \
+ .pio/libdeps/esp32-s3-devkitc-1/FastLED/src/platforms/esp/8266/ota/_build.cpp.hpp \
+ .pio/libdeps/esp32-s3-devkitc-1/FastLED/src/platforms/esp/8266/ota/ota_impl.cpp.hpp \
+ .pio/libdeps/esp32-s3-devkitc-1/FastLED/src/fl/stl/noexcept.h \
+ .pio/libdeps/esp32-s3-devkitc-1/FastLED/src/platforms/esp/8266/ota/ota_support.h

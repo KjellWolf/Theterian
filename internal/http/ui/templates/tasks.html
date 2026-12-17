@@ -1,0 +1,560 @@
+{{define "content"}}
+<header class="page-header"><div><div class="eyebrow">{{T "tasks.eyebrow"}}</div><h1>{{T "nav.tasks"}}</h1><p class="panel-note">{{T "tasks.lead"}}</p></div><div class="signal"><span class="dot"></span>{{T "tasks.ready"}}</div></header>
+      <section class="panel">
+        <div class="section-heading"><div><h2>{{T "tasks.run_title"}}</h2><p class="panel-note">{{T "tasks.run_note"}}</p></div></div>
+        <form class="run-form" id="task-form">
+          <label>{{T "common.runbook"}}<select id="task-runbook"></select></label>
+          <label>{{T "tasks.target_type"}}<select id="task-target-type"><option value="agent">{{T "common.agent"}}</option><option value="group">{{T "common.group"}}</option></select></label>
+          <label>{{T "tasks.target"}}<select id="task-target"></select></label>
+          <fieldset class="launch-modes" id="task-modes"><legend class="panel-note">{{T "tasks.mode"}}</legend>
+            <div class="segmented">
+              <label><input type="radio" name="task-mode" value="now" checked><span>{{T "tasks.mode_now"}}</span></label>
+              <label><input type="radio" name="task-mode" value="once"><span>{{T "tasks.mode_once"}}</span></label>
+              <label><input type="radio" name="task-mode" value="recurring"><span>{{T "tasks.mode_recurring"}}</span></label>
+            </div>
+          </fieldset>
+          <div class="recurring-fields" id="task-once-fields" hidden>
+            <label>{{T "tasks.run_at"}}<input type="datetime-local" id="task-run-at"></label>
+          </div>
+          <div class="recurring-fields" id="task-recurring-fields" hidden>
+            <label>{{T "tasks.start_date"}}<input type="date" id="task-start-date"></label>
+            <label>{{T "tasks.time"}}<input type="time" id="task-run-time" value="06:00"></label>
+            <label>{{T "tasks.recurrence"}}<select id="task-recurrence"><option value="daily">{{T "tasks.rec_daily"}}</option><option value="every_n_days">{{T "tasks.rec_every_n"}}</option><option value="weekly">{{T "tasks.rec_weekly"}}</option></select></label>
+            <label id="task-interval-field" hidden>{{T "tasks.interval_days"}}<input type="number" id="task-interval" min="1" value="2"></label>
+            <fieldset class="launch-modes step-wide" id="task-weekday-field" hidden><legend class="panel-note">{{T "tasks.weekdays"}}</legend>
+              <div class="segmented">
+                <label><input type="checkbox" name="task-weekday" value="1"><span>{{T "weekday.mon"}}</span></label>
+                <label><input type="checkbox" name="task-weekday" value="2"><span>{{T "weekday.tue"}}</span></label>
+                <label><input type="checkbox" name="task-weekday" value="3"><span>{{T "weekday.wed"}}</span></label>
+                <label><input type="checkbox" name="task-weekday" value="4"><span>{{T "weekday.thu"}}</span></label>
+                <label><input type="checkbox" name="task-weekday" value="5"><span>{{T "weekday.fri"}}</span></label>
+                <label><input type="checkbox" name="task-weekday" value="6"><span>{{T "weekday.sat"}}</span></label>
+                <label><input type="checkbox" name="task-weekday" value="7"><span>{{T "weekday.sun"}}</span></label>
+              </div>
+            </fieldset>
+          </div>
+          <div class="editor-actions"><button type="submit" id="task-start">{{T "tasks.start"}}</button><span class="form-feedback" id="task-feedback" aria-live="polite"></span></div>
+        </form>
+        <div class="run-status" id="run-status" hidden>
+          <div class="playbook-table-wrap"><table class="playbook-table"><thead><tr><th>{{T "common.agent"}}</th><th>{{T "common.status"}}</th><th>{{T "tasks.batch"}}</th></tr></thead><tbody id="run-rows"></tbody></table></div>
+          <div class="editor-actions"><label class="audit-agent-select">{{T "tasks.agent_log"}}<select id="run-log-select"></select></label><button type="button" class="audit-download" id="run-pdf" hidden>{{T "common.download_pdf"}}</button></div>
+          <pre class="run-log" id="run-log"></pre>
+        </div>
+      </section>
+      <section class="panel workspace-panel"><div class="tab-list" role="tablist" aria-label="{{T "tasks.areas"}}"><button class="tab-button active" type="button" role="tab" aria-selected="true" aria-controls="calendar-tab" data-task-tab="calendar-tab">{{T "tasks.tab_calendar"}}</button><button class="tab-button" type="button" role="tab" aria-selected="false" aria-controls="schedule-tab" data-task-tab="schedule-tab">{{T "tasks.tab_schedules"}}</button><button class="tab-button" type="button" role="tab" aria-selected="false" aria-controls="audit-tab" data-task-tab="audit-tab">{{T "tasks.tab_audit"}}</button></div>
+        <div class="tab-panel active" id="calendar-tab" role="tabpanel">
+          <div class="section-heading"><div><h2>{{T "tasks.calendar_title"}}</h2><p class="panel-note" id="calendar-note"></p></div><div class="calendar-filter"><label class="filter-label"><input type="checkbox" id="filter-once" checked> {{T "tasks.filter_once"}}</label><label class="filter-label"><input type="checkbox" id="filter-recurring" checked> {{T "tasks.filter_recurring"}}</label></div></div>
+          <div class="calendar-grid" id="calendar-grid"></div>
+        </div>
+        <div class="tab-panel" id="schedule-tab" role="tabpanel" hidden><div class="playbook-table-wrap"><table class="playbook-table"><thead><tr><th>{{T "common.runbook"}}</th><th>{{T "tasks.col_target"}}</th><th>{{T "tasks.col_kind"}}</th><th>{{T "tasks.col_next"}}</th><th>{{T "tasks.col_last"}}</th><th>{{T "tasks.col_actions"}}</th></tr></thead><tbody id="schedule-list"></tbody></table></div></div>
+        <div class="tab-panel" id="audit-tab" role="tabpanel" hidden><div class="section-heading"><h2>{{T "tasks.audit_title"}}</h2><span class="refresh-note">{{T "tasks.auto_refresh"}}</span></div><span class="form-feedback" id="audit-feedback" aria-live="polite"></span><div id="task-audit"><div class="empty">{{T "tasks.no_runs"}}</div></div></div>
+      </section>
+{{end}}
+{{define "scripts"}}
+<script>
+    const weekdayShort = ['', t('weekday.mon'), t('weekday.tue'), t('weekday.wed'), t('weekday.thu'), t('weekday.fri'), t('weekday.sat'), t('weekday.sun')];
+    const runStatusLabels = {queued: t('run.queued'), assigned: t('run.assigned'), running: t('run.running'), grace: t('run.grace'), waiting: t('run.waiting'), success: t('run.success'), failed: t('run.failed')};
+    const activeRunStatuses = ['queued', 'assigned', 'running', 'grace', 'waiting'];
+    let runState = {runbook: '', taskID: '', timer: null};
+    let scheduleItems = [];
+
+    function escapeHTML(value) {
+        return String(value ?? '').replace(/[&<>'"]/g, character => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;'}[character]));
+    }
+
+    function formatDate(value) {
+        return value ? new Date(value * 1000).toLocaleString(i18n.tag) : '-';
+    }
+
+    async function readError(response) {
+        const text = (await response.text()).trim();
+        return text || response.statusText;
+    }
+
+    async function request(path) {
+        const response = await fetch(path);
+        if (!response.ok) {
+            throw new Error(await readError(response));
+        }
+        return response.json();
+    }
+
+    function taskFeedback(message) {
+        document.querySelector('#task-feedback').textContent = message;
+    }
+
+    function localDateValue(date) {
+        const pad = value => String(value).padStart(2, '0');
+        return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+    }
+
+    function selectedMode() {
+        return document.querySelector('input[name="task-mode"]:checked').value;
+    }
+
+    function updateTaskModeFields() {
+        const mode = selectedMode();
+        document.querySelector('#task-once-fields').hidden = mode !== 'once';
+        document.querySelector('#task-recurring-fields').hidden = mode !== 'recurring';
+        document.querySelector('#task-start').textContent = mode === 'now' ? t('tasks.start') : t('tasks.create_schedule');
+        updateRecurrenceFields();
+    }
+
+    function updateRecurrenceFields() {
+        const recurrence = document.querySelector('#task-recurrence').value;
+        document.querySelector('#task-interval-field').hidden = recurrence !== 'every_n_days';
+        document.querySelector('#task-weekday-field').hidden = recurrence !== 'weekly';
+    }
+
+    async function loadRunbooks() {
+        const runbooks = (await request('/api/library/runbooks')) || [];
+        const requested = new URLSearchParams(window.location.search).get('runbook');
+        document.querySelector('#task-runbook').innerHTML = runbooks.length
+            ? runbooks.map(item => `<option value="${escapeHTML(item.name)}">${escapeHTML(item.name)} (v${item.version})</option>`).join('')
+            : `<option value="">${t('tasks.no_runbooks')}</option>`;
+        if (requested && runbooks.some(item => item.name === requested)) {
+            document.querySelector('#task-runbook').value = requested;
+        }
+    }
+
+    async function loadTargets() {
+        const targetType = document.querySelector('#task-target-type').value;
+        const items = (targetType === 'agent' ? await request('/api/agents') : await request('/api/groups')) || [];
+        const eligible = items.filter(item => targetType !== 'agent' || item.status === 'approved');
+        document.querySelector('#task-target').innerHTML = eligible.map(item => {
+            const label = targetType === 'agent' ? (item.display_name || item.hostname) : item.name;
+            return `<option value="${escapeHTML(item.id)}">${escapeHTML(label)}</option>`;
+        }).join('');
+        taskFeedback(eligible.length ? '' : t('tasks.no_targets'));
+    }
+
+    async function submitTask(event) {
+        event.preventDefault();
+        const runbook = document.querySelector('#task-runbook').value;
+        const targetID = document.querySelector('#task-target').value;
+        const targetType = document.querySelector('#task-target-type').value;
+        if (!runbook) {
+            taskFeedback(t('tasks.choose_runbook'));
+            return;
+        }
+        if (!targetID) {
+            taskFeedback(t('tasks.choose_target'));
+            return;
+        }
+        const button = document.querySelector('#task-start');
+        button.disabled = true;
+        try {
+            if (selectedMode() === 'now') {
+                await startNow(runbook, targetType, targetID);
+            } else {
+                await createSchedule(runbook, targetType, targetID);
+            }
+        } catch (error) {
+            taskFeedback(error.message);
+        } finally {
+            button.disabled = false;
+        }
+    }
+
+    async function startNow(runbook, targetType, targetID) {
+        const response = await fetch(`/api/library/runbooks/${encodeURIComponent(runbook)}/run`, {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({target_type: targetType, target_id: targetID})
+        });
+        if (!response.ok) {
+            throw new Error(await readError(response));
+        }
+        const task = await response.json();
+        runState = {runbook, taskID: task.id, timer: null};
+        document.querySelector('#run-status').hidden = false;
+        document.querySelector('#run-pdf').hidden = false;
+        document.querySelector('#run-log-select').innerHTML = '';
+        document.querySelector('#run-log').textContent = '';
+        taskFeedback(t('tasks.run_started'));
+        await pollRun();
+    }
+
+    async function createSchedule(runbook, targetType, targetID) {
+        const mode = selectedMode();
+        const body = {runbook, runbook_version: 0, target_type: targetType, target_id: targetID, kind: mode === 'once' ? 'once' : 'recurring'};
+        if (mode === 'once') {
+            const runAt = document.querySelector('#task-run-at').value;
+            if (!runAt) {
+                throw new Error(t('tasks.choose_time'));
+            }
+            body.run_at = runAt;
+        } else {
+            const recurrence = document.querySelector('#task-recurrence').value;
+            const runTime = document.querySelector('#task-run-time').value;
+            if (!runTime) {
+                throw new Error(t('tasks.choose_clock'));
+            }
+            body.recurrence = recurrence;
+            body.start_date = document.querySelector('#task-start-date').value;
+            body.run_time = runTime;
+            if (recurrence === 'every_n_days') {
+                body.interval_days = Number(document.querySelector('#task-interval').value);
+            }
+            if (recurrence === 'weekly') {
+                body.weekdays = [...document.querySelectorAll('input[name="task-weekday"]:checked')].map(item => Number(item.value));
+                if (!body.weekdays.length) {
+                    throw new Error(t('tasks.choose_weekday'));
+                }
+            }
+        }
+        const response = await fetch('/api/library/schedules', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify(body)
+        });
+        if (!response.ok) {
+            throw new Error(await readError(response));
+        }
+        taskFeedback(t('tasks.schedule_created'));
+        await refreshSchedules();
+    }
+
+    function stopRunPolling() {
+        clearTimeout(runState.timer);
+        runState.timer = null;
+    }
+
+    async function pollRun() {
+        stopRunPolling();
+        if (!runState.taskID) {
+            return;
+        }
+        try {
+            const runs = await request(`/api/tasks/${runState.taskID}/runs`);
+            renderRuns(runs);
+            await loadRunLog();
+            const active = !runs.length || runs.some(run => activeRunStatuses.includes(run.status));
+            if (active) {
+                runState.timer = setTimeout(pollRun, 3000);
+            } else {
+                taskFeedback(t('tasks.run_finished'));
+            }
+        } catch (error) {
+            taskFeedback(error.message);
+        }
+    }
+
+    function renderRuns(runs) {
+        document.querySelector('#run-rows').innerHTML = runs.length
+            ? runs.map(run => `<tr><td>${escapeHTML(run.agent_name)}</td><td>${escapeHTML(run.wait_reason || runStatusLabels[run.status] || run.status)}</td><td>${run.batch_no}</td></tr>`).join('')
+            : `<tr><td colspan="3" class="empty">${t('tasks.no_assignment')}</td></tr>`;
+        const select = document.querySelector('#run-log-select');
+        const selected = select.value;
+        select.innerHTML = runs.map(run => `<option value="${escapeHTML(run.run_id)}">${escapeHTML(run.agent_name)}</option>`).join('');
+        select.value = runs.some(run => run.run_id === selected) ? selected : (runs[0] ? runs[0].run_id : '');
+    }
+
+    async function loadRunLog() {
+        const runID = document.querySelector('#run-log-select').value;
+        const logs = await request(`/api/tasks/${runState.taskID}/logs${runID ? `?run_id=${encodeURIComponent(runID)}` : ''}`);
+        const log = document.querySelector('#run-log');
+        log.textContent = logs.map(entry => `${formatDate(entry.created_at)} ${(entry.level || '').toUpperCase()} ${entry.message}`).join('\n');
+        log.scrollTop = log.scrollHeight;
+    }
+
+    function scheduleArt(item) {
+        if (item.kind === 'once') {
+            return t('tasks.art_once');
+        }
+        if (item.recurrence === 'daily') {
+            return t('tasks.rec_daily');
+        }
+        if (item.recurrence === 'every_n_days') {
+            return t('tasks.art_every_n', {count: item.interval_days});
+        }
+        return t('tasks.art_weekly', {days: item.weekdays.map(day => weekdayShort[day]).join(', ')});
+    }
+
+    function scheduleStatus(item) {
+        if (item.last_error) {
+            return `<div class="audit-reason">${t('common.error')}: ${escapeHTML(item.last_error)}</div>`;
+        }
+        return item.enabled ? '' : `<div class="panel-note">${t('tasks.disabled')}</div>`;
+    }
+
+    function renderSchedules() {
+        const container = document.querySelector('#schedule-list');
+        container.innerHTML = scheduleItems.length ? scheduleItems.map(item => `<tr>
+            <td><strong>${escapeHTML(item.runbook_name)}</strong><small>${item.runbook_version ? t('tasks.version', {version: item.runbook_version}) : t('tasks.current_version')}</small></td>
+            <td>${escapeHTML(item.target_type === 'group' ? t('common.group') : t('common.agent'))} ${escapeHTML(item.target_name)}</td>
+            <td>${escapeHTML(scheduleArt(item))}${scheduleStatus(item)}</td>
+            <td>${item.enabled ? escapeHTML(formatDate(item.next_run_at)) : '-'}</td>
+            <td>${escapeHTML(formatDate(item.last_run_at))}</td>
+            <td><div class="table-actions"><button type="button" class="secondary-action" data-action="toggle-schedule" data-id="${escapeHTML(item.id)}" data-enabled="${item.enabled}">${item.enabled ? t('tasks.disable') : t('tasks.enable')}</button><button type="button" class="danger" data-action="delete-schedule" data-id="${escapeHTML(item.id)}">${t('common.delete')}</button></div></td>
+        </tr>`).join('') : `<tr><td colspan="6" class="empty">${t('tasks.no_schedules')}</td></tr>`;
+    }
+
+    function calendarEntryText(entry) {
+        const time = new Date(entry.at * 1000).toLocaleTimeString(i18n.tag, {hour: '2-digit', minute: '2-digit'});
+        return `${time} ${entry.runbook_name} · ${entry.target_name}`;
+    }
+
+    async function renderCalendar() {
+        const today = new Date();
+        today.setHours(0, 0, 0, 0);
+        const from = localDateValue(today);
+        const once = document.querySelector('#filter-once').checked;
+        const recurring = document.querySelector('#filter-recurring').checked;
+        const calendar = await request(`/api/library/schedules/calendar?from=${from}&days=28&once=${once}&recurring=${recurring}`);
+        const byDay = new Map();
+        calendar.entries.forEach(entry => {
+            const key = localDateValue(new Date(entry.at * 1000));
+            if (!byDay.has(key)) byDay.set(key, []);
+            byDay.get(key).push(entry);
+        });
+        const grid = document.querySelector('#calendar-grid');
+        const cells = [];
+        for (let offset = 0; offset < 28; offset++) {
+            const day = new Date(today.getFullYear(), today.getMonth(), today.getDate() + offset);
+            const key = localDateValue(day);
+            const entries = byDay.get(key) || [];
+            const label = day.toLocaleDateString(i18n.tag, {weekday: 'short', day: '2-digit', month: '2-digit'});
+            cells.push(`<div class="calendar-day${offset === 0 ? ' today' : ''}"><div class="calendar-date">${escapeHTML(label)}</div>${entries.map(entry => `<div class="calendar-entry kind-${entry.kind}">${escapeHTML(calendarEntryText(entry))}</div>`).join('')}</div>`);
+        }
+        grid.innerHTML = cells.join('');
+        document.querySelector('#calendar-note').textContent = t('tasks.calendar_note', {timezone: calendar.timezone, count: calendar.entries.length});
+    }
+
+    async function refreshSchedules() {
+        const data = await request('/api/library/schedules');
+        scheduleItems = data.items || [];
+        renderSchedules();
+        await renderCalendar();
+    }
+
+    async function toggleSchedule(id, enabled) {
+        const response = await fetch(`/api/library/schedules/${encodeURIComponent(id)}/enabled`, {
+            method: 'PUT',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({enabled: !enabled})
+        });
+        if (!response.ok) {
+            throw new Error(await readError(response));
+        }
+        taskFeedback(enabled ? t('tasks.schedule_disabled') : t('tasks.schedule_enabled'));
+        await refreshSchedules();
+    }
+
+    async function deleteSchedule(id) {
+        if (!confirm(t('tasks.confirm_delete'))) {
+            return;
+        }
+        const response = await fetch(`/api/library/schedules/${encodeURIComponent(id)}`, {method: 'DELETE'});
+        if (!response.ok) {
+            throw new Error(await readError(response));
+        }
+        taskFeedback(t('tasks.schedule_deleted'));
+        await refreshSchedules();
+    }
+
+    function auditMeta(item) {
+        const kind = item.target_type === 'group' ? t('common.group') : t('common.agent');
+        const names = item.agents && item.agents.length ? ` · ${t('common.agents')}: ${item.agents.join(', ')}` : '';
+        return `${kind} ${item.target_name}${names} · ${t('tasks.last')}: ${item.last_run_at ? new Date(item.last_run_at * 1000).toLocaleString(i18n.tag) : t('tasks.never')}`;
+    }
+
+    function reasonHTML(item) {
+        return item.status === 'failed' ? `<div class="audit-reason">${t('tasks.reason')}: ${escapeHTML(item.failure_reason)}</div>` : '';
+    }
+
+    function statusLabel(status) {
+        return ({succeeded: 'success', failed: 'failed', skipped: 'skipped', running: 'running', waiting: 'waiting', assigned: 'wartend', ok: 'success', changed: 'changed', 'übersprungen': 'skipped', 'fehlgeschlagen': 'failed'})[status] || status;
+    }
+
+    function auditTabs() {
+        return '<div class="audit-tabs"><button type="button" class="audit-view-button active" data-audit-view="summary">' + t('tasks.overview') + '</button><button type="button" class="audit-view-button" data-audit-view="details">' + t('tasks.agent_details') + '</button></div>' +
+            '<div class="audit-view" data-audit-panel="summary"><div class="audit-recap">' + t('tasks.loading_data') + '</div></div>' +
+            '<div class="audit-view" data-audit-panel="details" hidden><label class="audit-agent-select">' + t('common.agent') + '<select data-run-select></select></label><div class="audit-log" data-log-task-id="">' + t('tasks.loading_logs') + '</div></div>';
+    }
+
+    function renderAudit(tasks) {
+        const container = document.querySelector('#task-audit');
+        const existing = new Map([...container.querySelectorAll('.audit-run')].map(item => [item.dataset.taskId, item]));
+        if (!tasks.length) {
+            if (!container.querySelector('.empty')) {
+                container.innerHTML = `<div class="empty">${t('tasks.no_runs')}</div>`;
+            }
+            return;
+        }
+        const sameTasks = tasks.length === existing.size && tasks.every(item => existing.has(item.id));
+        if (!sameTasks) {
+            const openRuns = new Set([...container.querySelectorAll('.audit-run[open]')].map(item => item.dataset.taskId));
+            container.innerHTML = tasks.map(item => `<details class="audit-run" data-task-id="${escapeHTML(item.id)}" ${(openRuns.has(item.id) || item.status === 'running' || item.status === 'queued') ? 'open' : ''}><summary><strong>${escapeHTML(item.name)}</strong><span class="badge ${item.status === 'failed' ? 'badge-error' : ''}" data-status-badge>${escapeHTML(item.status)}</span><span class="agent-meta">${escapeHTML(auditMeta(item))}</span><button type="button" class="audit-download" onclick="downloadReport(event, '${escapeHTML(item.id)}')">${t('common.download_pdf')}</button></summary>${reasonHTML(item)}${auditTabs()}</details>`).join('');
+            tasks.forEach(item => {
+                const card = container.querySelector(`[data-task-id="${CSS.escape(item.id)}"]`);
+                setupAuditCard(card, item);
+                if (card.open) loadAuditData(card, item);
+            });
+            return;
+        }
+        tasks.forEach(item => {
+            const card = existing.get(item.id);
+            const badge = card.querySelector('[data-status-badge]');
+            if (badge.textContent !== item.status) {
+                badge.textContent = item.status;
+                badge.classList.toggle('badge-error', item.status === 'failed');
+            }
+            const meta = card.querySelector('.agent-meta');
+            if (meta) meta.textContent = auditMeta(item);
+            if (item.status === 'failed' && !card.querySelector('.audit-reason')) {
+                card.querySelector('summary').insertAdjacentHTML('afterend', reasonHTML(item));
+            }
+            if (card.open) loadAuditData(card, item);
+        });
+    }
+
+    function setupAuditCard(card, item) {
+        if (!card || card.dataset.ready === 'true') return;
+        card.dataset.ready = 'true';
+        card.addEventListener('toggle', () => {
+            if (card.open) loadAuditData(card, item);
+        });
+        card.querySelectorAll('[data-audit-view]').forEach(button => button.addEventListener('click', () => {
+            card.querySelectorAll('[data-audit-view]').forEach(view => view.classList.toggle('active', view === button));
+            card.querySelectorAll('[data-audit-panel]').forEach(panel => {
+                panel.hidden = panel.dataset.auditPanel !== button.dataset.auditView;
+            });
+        }));
+    }
+
+    async function loadAuditData(card, item) {
+        if (!card || card.dataset.loading === 'true') return;
+        card.dataset.loading = 'true';
+        try {
+            const [runs, recap] = await Promise.all([
+                request(`/api/tasks/${encodeURIComponent(item.id)}/runs`),
+                request(`/api/tasks/${encodeURIComponent(item.id)}/recap`)
+            ]);
+            card.querySelector('.audit-recap').innerHTML = runs.length
+                ? `<table class="audit-recap-table"><thead><tr><th>${t('common.agent')}</th><th>${t('tasks.task')}</th><th>${t('common.status')}</th><th>${t('tasks.start_time')}</th><th>${t('tasks.end_time')}</th></tr></thead><tbody>${runs.flatMap(run => {
+                    const entries = recap.filter(entry => entry.run_id === run.run_id);
+                    return entries.length ? entries.map(entry => `<tr><td>${escapeHTML(run.agent_name)}</td><td>${escapeHTML(entry.task_name)}</td><td><span class="status-chip status-${escapeHTML(statusLabel(entry.status))}">${escapeHTML(entry.status)}</span></td><td>${run.started_at ? new Date(run.started_at * 1000).toLocaleString(i18n.tag) : t('tasks.waiting')}</td><td>${run.finished_at ? new Date(run.finished_at * 1000).toLocaleString(i18n.tag) : (run.offline ? t('tasks.agent_offline') : '-')}</td></tr>`) : [`<tr><td>${escapeHTML(run.agent_name)}</td><td>${t('tasks.unknown')}</td><td><span class="status-chip status-${escapeHTML(statusLabel(run.status))}">${escapeHTML(run.offline ? t('tasks.agent_offline') : run.status)}</span></td><td>${run.started_at ? new Date(run.started_at * 1000).toLocaleString(i18n.tag) : t('tasks.waiting')}</td><td>${run.finished_at ? new Date(run.finished_at * 1000).toLocaleString(i18n.tag) : '-'}</td></tr>`];
+                }).join('')}</tbody></table>`
+                : `<div class="empty">${t('tasks.no_agent_runs')}</div>`;
+            const select = card.querySelector('[data-run-select]');
+            const selected = select.value;
+            select.innerHTML = runs.map(run => `<option value="${escapeHTML(run.run_id)}">${escapeHTML(run.agent_name)}${run.offline ? ` · ${t('tasks.agent_offline')}` : ''}</option>`).join('');
+            select.value = runs.some(run => run.run_id === selected) ? selected : (runs[0] ? runs[0].run_id : '');
+            select.onchange = () => loadLogs(item.id, select.value, card);
+            if (select.value) loadLogs(item.id, select.value, card);
+        } catch (error) {
+            card.querySelector('.audit-recap').textContent = error.message;
+        } finally {
+            card.dataset.loading = 'false';
+        }
+    }
+
+    async function loadLogs(taskID, runID, card) {
+        const container = (card || document).querySelector('[data-log-task-id]');
+        if (!container) return;
+        const wasAtBottom = container.scrollHeight - container.scrollTop - container.clientHeight < 24;
+        try {
+            const logs = await request(`/api/tasks/${encodeURIComponent(taskID)}/logs${runID ? `?run_id=${encodeURIComponent(runID)}` : ''}`);
+            container.innerHTML = logs.length
+                ? logs.map(log => `<div class="audit-entry ${log.level === 'error' ? 'audit-error' : ''}"><time>${new Date(log.created_at * 1000).toLocaleString(i18n.tag)}</time><span>${escapeHTML(log.message)}</span></div>`).join('')
+                : t('tasks.no_logs');
+            if (wasAtBottom || container.dataset.initialized !== 'true') container.scrollTop = container.scrollHeight;
+            container.dataset.initialized = 'true';
+        } catch (error) {
+            container.innerHTML = `<div class="audit-entry audit-error"><span>${escapeHTML(error.message)}</span></div>`;
+        }
+    }
+
+    async function downloadReport(event, taskID) {
+        event.preventDefault();
+        event.stopPropagation();
+        try {
+            const response = await fetch(`/api/tasks/${encodeURIComponent(taskID)}/report.pdf`);
+            if (!response.ok) {
+                throw new Error(await response.text());
+            }
+            const blob = await response.blob();
+            const link = document.createElement('a');
+            link.href = URL.createObjectURL(blob);
+            link.download = `thetherian-${taskID}.pdf`;
+            document.body.appendChild(link);
+            link.click();
+            link.remove();
+            setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+        } catch (error) {
+            document.querySelector('#audit-feedback').textContent = `${t('tasks.pdf_failed')}: ${error.message}`;
+        }
+    }
+
+    async function refreshAudit() {
+        try {
+            renderAudit(await request('/api/tasks'));
+        } catch (error) {
+            document.querySelector('#task-audit').textContent = error.message;
+        }
+    }
+
+    document.addEventListener('click', async event => {
+        const button = event.target.closest('[data-action]');
+        if (!button) {
+            return;
+        }
+        try {
+            switch (button.dataset.action) {
+                case 'toggle-schedule':
+                    await toggleSchedule(button.dataset.id, button.dataset.enabled === 'true');
+                    break;
+                case 'delete-schedule':
+                    await deleteSchedule(button.dataset.id);
+                    break;
+            }
+        } catch (error) {
+            taskFeedback(error.message);
+        }
+    });
+
+    document.querySelectorAll('[data-task-tab]').forEach(button => {
+        button.addEventListener('click', () => {
+            document.querySelectorAll('[data-task-tab]').forEach(item => {
+                const active = item === button;
+                item.classList.toggle('active', active);
+                item.setAttribute('aria-selected', String(active));
+            });
+            document.querySelectorAll('.tab-panel').forEach(panel => {
+                panel.hidden = panel.id !== button.dataset.taskTab;
+            });
+        });
+    });
+    document.querySelector('#task-form').addEventListener('submit', submitTask);
+    document.querySelector('#task-target-type').addEventListener('change', () => {
+        loadTargets().catch(error => taskFeedback(error.message));
+    });
+    document.querySelectorAll('input[name="task-mode"]').forEach(input => input.addEventListener('change', updateTaskModeFields));
+    document.querySelector('#task-recurrence').addEventListener('change', updateRecurrenceFields);
+    document.querySelector('#filter-once').addEventListener('change', () => renderCalendar().catch(error => taskFeedback(error.message)));
+    document.querySelector('#filter-recurring').addEventListener('change', () => renderCalendar().catch(error => taskFeedback(error.message)));
+    document.querySelector('#run-log-select').addEventListener('change', () => {
+        loadRunLog().catch(error => taskFeedback(error.message));
+    });
+    document.querySelector('#run-pdf').addEventListener('click', event => downloadReport(event, runState.taskID));
+
+    const today = new Date();
+    document.querySelector('#task-start-date').value = localDateValue(today);
+    const nextHour = new Date(today.getTime() + 60 * 60 * 1000);
+    nextHour.setMinutes(0, 0, 0);
+    document.querySelector('#task-run-at').value = `${localDateValue(nextHour)}T${String(nextHour.getHours()).padStart(2, '0')}:00`;
+    updateTaskModeFields();
+
+    loadRunbooks().then(() => loadTargets()).catch(error => taskFeedback(error.message));
+    refreshSchedules().catch(error => taskFeedback(error.message));
+    pollEvery(30000, refreshSchedules);
+    refreshAudit();
+    pollEvery(1000, refreshAudit);
+
+    function pollEvery(delay, task) {
+      const run = () => task().catch(() => {}).finally(() => setTimeout(run, delay));
+      setTimeout(run, delay);
+    }
+</script>
+{{end}}

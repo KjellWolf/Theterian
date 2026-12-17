@@ -1,0 +1,10 @@
+pyproject.toml
+./opto_gepard/__init__.py
+./opto_gepard/gui.py
+./opto_gepard/main.py
+opto_gepard_linux.egg-info/PKG-INFO
+opto_gepard_linux.egg-info/SOURCES.txt
+opto_gepard_linux.egg-info/dependency_links.txt
+opto_gepard_linux.egg-info/entry_points.txt
+opto_gepard_linux.egg-info/requires.txt
+opto_gepard_linux.egg-info/top_level.txt

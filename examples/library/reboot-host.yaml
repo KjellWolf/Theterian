@@ -1,0 +1,9 @@
+apiVersion: thetherian/v1
+kind: Module
+name: reboot-host
+description: Startet den Host neu und wartet auf die Rückkehr des Agents.
+variants:
+  generic:
+    steps:
+      - name: Host neu starten
+        module: reboot

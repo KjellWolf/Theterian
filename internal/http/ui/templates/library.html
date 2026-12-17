@@ -1,0 +1,1294 @@
+{{define "content"}}
+<header class="page-header"><div><div class="eyebrow">{{T "tasks.eyebrow"}}</div><h1>{{T "nav.library"}}</h1><p class="panel-note">{{T "library.lead"}}</p></div><div class="signal"><span class="dot"></span>{{T "tasks.ready"}}</div></header>
+      <section class="panel workspace-panel">
+        <div class="section-heading"><div><h2 id="editor-title">{{T "library.editor_new"}}</h2><p class="panel-note">{{T "library.editor_note"}}</p></div><div class="table-actions"><button type="button" class="secondary-action" data-editor-mode="yaml" aria-pressed="true">YAML</button><button type="button" class="secondary-action" data-editor-mode="visual" aria-pressed="false">{{T "library.mode_visual"}}</button><button type="button" class="secondary-action" id="editor-reset">{{T "library.new"}}</button></div></div>
+        <form class="playbook-form library-form" id="library-form">
+          <div class="visual-editor" id="visual-editor" hidden>
+            <div class="visual-header"><label>{{T "library.label_name"}}<input id="visual-name" type="text" autocomplete="off"></label><label>{{T "library.label_description"}}<input id="visual-description" type="text" autocomplete="off"></label></div>
+            <div class="visual-workspace">
+              <aside class="flow-palette" id="flow-palette">
+                <div class="flow-palette-group"><span class="eyebrow">{{T "library.palette_control"}}</span><div class="palette-item" draggable="true" data-block='{"type":"condition"}'>{{T "library.block_condition"}}</div><div class="palette-item" draggable="true" data-block='{"type":"module"}'>{{T "library.block_module"}}</div><div class="palette-item" draggable="true" data-block='{"type":"end","end":"normal"}'>End Normal</div><div class="palette-item" draggable="true" data-block='{"type":"end","end":"fail"}'>End Fail</div><div class="palette-item" draggable="true" data-block='{"type":"end","end":"success"}'>End Success</div></div>
+                <div class="flow-palette-group"><span class="eyebrow">{{T "library.palette_modules"}}</span><div class="palette-item" draggable="true" data-block='{"type":"module","module":"config-deploy"}'>{{T "library.config_deploy"}}</div><div id="palette-modules"></div></div>
+              </aside>
+              <div class="flow-canvas" id="flow-canvas" tabindex="0"><div class="flow-stage" id="flow-stage"><svg class="flow-links" id="flow-links"></svg><div class="flow-nodes" id="flow-nodes"></div></div></div>
+              <aside class="flow-inspector" id="flow-inspector"></aside>
+            </div>
+            <p class="panel-note">{{T "library.canvas_hint"}}</p>
+            <datalist id="module-options"></datalist>
+          </div>
+          <textarea id="library-yaml" rows="16" spellcheck="false" placeholder="apiVersion: thetherian/v1&#10;kind: Runbook&#10;name: example&#10;steps: []"></textarea>
+          <div class="editor-actions"><button type="button" class="secondary-action" id="library-check">{{T "library.check"}}</button><button type="submit" id="library-save">{{T "library.save"}}</button><span class="form-feedback" id="library-feedback" aria-live="polite"></span></div>
+        </form>
+        <div class="library-report" id="library-report" hidden></div>
+      </section>
+    <section class="panel workspace-panel"><div class="tab-list library-tabs" role="tablist" aria-label="{{T "library.tabs_aria"}}"><button class="tab-button active" type="button" role="tab" aria-selected="true" aria-controls="runbook-tab" data-library-tab="runbook-tab">{{T "library.tab_runbooks"}}</button><button class="tab-button" type="button" role="tab" aria-selected="false" aria-controls="module-tab" data-library-tab="module-tab">{{T "library.tab_modules"}}</button><button class="tab-button" type="button" role="tab" aria-selected="false" aria-controls="config-tab" data-library-tab="config-tab">{{T "library.tab_configs"}}</button></div>
+        <div class="tab-panel active" id="runbook-tab" role="tabpanel"><div class="playbook-table-wrap"><table class="playbook-table library-table"><thead><tr><th>{{T "library.col_name"}}</th><th>{{T "library.col_version"}}</th><th>{{T "library.col_changed"}}</th><th>{{T "library.col_actions"}}</th></tr></thead><tbody id="runbook-list"></tbody></table></div></div>
+        <div class="tab-panel" id="module-tab" role="tabpanel" hidden><div class="playbook-table-wrap"><table class="playbook-table library-table"><thead><tr><th>{{T "library.col_name"}}</th><th>{{T "library.col_version"}}</th><th>{{T "library.col_changed"}}</th><th>{{T "library.col_actions"}}</th></tr></thead><tbody id="module-list"></tbody></table></div><h3>{{T "library.internal_modules"}}</h3><div class="playbook-table-wrap"><table class="playbook-table library-table"><thead><tr><th>{{T "library.col_name"}}</th><th>{{T "library.module_type"}}</th></tr></thead><tbody id="builtin-module-list"></tbody></table></div></div>
+                <div class="tab-panel" id="config-tab" role="tabpanel" hidden>
+                    <p class="config-warning">{{T "library.config_warning"}}</p>
+                    <form id="config-form" class="config-form">
+                        <div class="config-controls"><label>{{T "library.config_display_name"}}<input id="config-name" type="text" autocomplete="off" maxlength="128" required></label><label>{{T "library.config_file_name"}}<input id="config-filename" type="text" autocomplete="off" maxlength="255" required></label><label>{{T "library.config_load_version"}}<input id="config-version" type="number" min="1" max="2147483647" step="1"></label><button type="button" class="secondary-action" id="config-load">{{T "library.config_load"}}</button><button type="button" class="secondary-action" id="config-new">{{T "library.new"}}</button><label class="config-upload">{{T "library.config_upload"}}<input id="config-upload" type="file" accept="text/*,.conf,.cfg,.ini,.yaml,.yml,.json,.toml"></label></div>
+                        <div id="config-current-version" aria-live="polite"></div>
+                        <label>{{T "library.config_content"}}<textarea id="config-content" rows="12" spellcheck="false"></textarea></label>
+                        <div class="editor-actions"><button type="submit" id="config-save">{{T "library.config_save"}}</button><span class="form-feedback" id="config-feedback" role="status" aria-live="polite"></span></div>
+                    </form>
+                    <div class="playbook-table-wrap"><table class="playbook-table library-table"><thead><tr><th>{{T "library.config_display_name"}}</th><th>{{T "library.config_file_name"}}</th><th>{{T "library.col_version"}}</th><th>{{T "library.col_changed"}}</th><th>{{T "library.col_actions"}}</th></tr></thead><tbody id="config-list"></tbody></table></div>
+                </div>
+      </section>
+{{end}}
+{{define "scripts"}}
+<script>
+    const libraryPaths = {runbook: 'runbooks', module: 'modules'};
+    const kindLabels = {runbook: t('library.kind_runbook'), module: t('library.kind_module')};
+    const moduleStatusLabels = {created: t('library.status_created'), version_added: t('library.status_version_added'), unchanged: t('library.status_unchanged')};
+    const runbookStatusLabels = {created: t('library.runbook_created'), new_version: t('library.runbook_new_version'), unchanged: t('library.runbook_unchanged'), conflict: t('library.runbook_conflict')};
+    const stubNote = t('library.stub_note');
+    let libraryState = {runbooks: [], modules: [], configs: []};
+    let editorMode = 'yaml';
+    let visualRunbook = emptyRunbook();
+    let visualRest = '';
+
+    function emptyRunbook() {
+        return {apiVersion: 'thetherian/v1', kind: 'Runbook', name: '', description: '', steps: []};
+    }
+
+    function escapeHTML(value) {
+        return String(value ?? '').replace(/[&<>'"]/g, character => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;'}[character]));
+    }
+
+    function formatDate(value) {
+        return value ? new Date(value * 1000).toLocaleString(i18n.tag) : '-';
+    }
+
+    function feedback(message) {
+        document.querySelector('#library-feedback').textContent = message;
+    }
+
+    async function readError(response) {
+        const text = (await response.text()).trim();
+        return text || response.statusText;
+    }
+
+    async function request(path) {
+        const response = await fetch(path);
+        if (!response.ok) {
+            throw new Error(await readError(response));
+        }
+        return response.json();
+    }
+
+    function renderReport(report, heading) {
+        const lines = [];
+        (report.modules || []).forEach(item => {
+            lines.push(`<li>${escapeHTML(t('library.report_module', {name: item.name, version: item.version, status: moduleStatusLabels[item.status] || item.status}))}</li>`);
+        });
+        if (report.runbook) {
+            lines.push(`<li>${escapeHTML(t('library.report_runbook', {name: report.runbook, version: report.runbook_version, status: runbookStatusLabels[report.runbook_status] || report.runbook_status}))}</li>`);
+        }
+        (report.missing || []).forEach(item => {
+            lines.push(`<li class="report-error">${escapeHTML(t('library.report_missing', {name: item}))}</li>`);
+        });
+        const box = document.querySelector('#library-report');
+        box.hidden = false;
+        box.innerHTML = `<strong>${escapeHTML(heading)}</strong><ul>${lines.join('')}</ul>`;
+    }
+
+    function hideReport() {
+        const box = document.querySelector('#library-report');
+        box.hidden = true;
+        box.innerHTML = '';
+    }
+
+    async function sendImport({content, dryRun = false, confirm = false}) {
+        const params = new URLSearchParams();
+        if (dryRun) params.set('dry_run', '1');
+        if (confirm) params.set('confirm', 'true');
+        const response = await fetch(`/api/library/import?${params}`, {method: 'POST', headers: {'Content-Type': 'application/yaml'}, body: content});
+        const text = await response.text();
+        if (![200, 409, 422].includes(response.status)) {
+            throw new Error(text.trim() || response.statusText);
+        }
+        return {status: response.status, report: JSON.parse(text)};
+    }
+
+    function joinDocuments(first, second) {
+        const head = first.trim();
+        return head ? `${head}\n---\n${second}` : second;
+    }
+
+    function stubDocument(ref) {
+        const [name, pinned] = ref.split('@');
+        const version = Number(pinned);
+        const lines = ['apiVersion: thetherian/v1', 'kind: Module', `name: ${name}`];
+        if (version > 0) {
+            lines.push(`version: ${version}`);
+        }
+        lines.push(
+            'variants:',
+            '  generic:',
+            '    steps:',
+            `      - name: ${t('library.stub_step')}`,
+            '        module: fail',
+            '        with:',
+            `          msg: "${t('library.stub_msg', {name})}"`
+        );
+        return lines.join('\n') + '\n';
+    }
+
+    async function appendMissingStubs(missing) {
+        const refs = [...new Set(missing)];
+        if (refs.length === 0) {
+            return;
+        }
+        const current = await editorYAML();
+        editorMode = 'yaml';
+        document.querySelector('#library-yaml').value = joinDocuments(current, refs.map(stubDocument).join('---\n'));
+        updateModeControls();
+        feedback(stubNote);
+    }
+
+    function updateModeControls() {
+        document.querySelectorAll('[data-editor-mode]').forEach(button => {
+            button.setAttribute('aria-pressed', String(button.dataset.editorMode === editorMode));
+        });
+        document.querySelector('#visual-editor').hidden = editorMode !== 'visual';
+        document.querySelector('#library-yaml').hidden = editorMode !== 'yaml';
+    }
+
+    const runbookNamePattern = /^[a-z0-9][a-z0-9_.-]{0,62}$/;
+    const runbookNameHint = t('library.name_hint');
+
+    function nameIsValid(name) {
+        return !name || runbookNamePattern.test(name);
+    }
+
+    async function editorYAML() {
+        if (editorMode === 'yaml') {
+            return document.querySelector('#library-yaml').value;
+        }
+        if (document.querySelector('.step-with.field-invalid')) {
+            throw new Error(t('library.err_json'));
+        }
+        if (!nameIsValid(visualRunbook.name)) {
+            throw new Error(t('library.err_name', {hint: runbookNameHint}));
+        }
+        visualRunbook.steps = graphToSteps();
+        if (!visualRunbook.name && !visualRunbook.description && visualRunbook.steps.every(step => step.end === 'normal') && !visualRest.trim()) {
+            return '';
+        }
+        const response = await fetch('/api/library/runbook/render', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({runbook: visualRunbook, rest: visualRest})
+        });
+        if (!response.ok) {
+            throw new Error(await readError(response));
+        }
+        const result = await response.json();
+        return result.yaml;
+    }
+
+    async function setEditorYAML(yaml) {
+        if (editorMode === 'yaml') {
+            document.querySelector('#library-yaml').value = yaml;
+            return;
+        }
+        if (!yaml.trim()) {
+            visualRunbook = emptyRunbook();
+            visualRest = '';
+        } else {
+            const response = await fetch('/api/library/runbook/parse', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/yaml'},
+                body: yaml
+            });
+            if (!response.ok) {
+                throw new Error(await readError(response));
+            }
+            const result = await response.json();
+            visualRunbook = result.runbook;
+            visualRunbook.steps = visualRunbook.steps || [];
+            visualRest = result.rest || '';
+        }
+        graphFromSteps(visualRunbook.steps);
+        renderVisual();
+    }
+
+    async function switchEditorMode(mode) {
+        if (mode === editorMode) {
+            return;
+        }
+        const previous = editorMode;
+        try {
+            const yaml = await editorYAML();
+            editorMode = mode;
+            updateModeControls();
+            await setEditorYAML(yaml);
+            feedback('');
+        } catch (error) {
+            editorMode = previous;
+            feedback(error.message);
+        } finally {
+            updateModeControls();
+        }
+    }
+
+    function element(tag, options = {}, children = []) {
+        const node = document.createElement(tag);
+        if (options.className) {
+            node.className = options.className;
+        }
+        if (options.text !== undefined) {
+            node.textContent = options.text;
+        }
+        if (options.value !== undefined) {
+            node.value = options.value;
+        }
+        Object.entries(options.attributes || {}).forEach(([name, value]) => {
+            if (value === null || value === undefined || value === false) {
+                return;
+            }
+            node.setAttribute(name, value === true ? '' : String(value));
+        });
+        Object.entries(options.on || {}).forEach(([type, handler]) => node.addEventListener(type, handler));
+        node.append(...children);
+        return node;
+    }
+
+    function textInput(value, onInput, attributes = {}) {
+        return element('input', {
+            value: value ?? '',
+            attributes: {type: 'text', autocomplete: 'off', ...attributes},
+            on: {input: event => onInput(event.target.value)}
+        });
+    }
+
+    function labeled(text, control, className = 'step-field') {
+        return element('label', {className}, [element('span', {text}), control]);
+    }
+
+    function setOptional(target, key, value) {
+        if (value === '' || value === 0 || value === undefined || value === null) {
+            delete target[key];
+        } else {
+            target[key] = value;
+        }
+    }
+
+    function withArea(step) {
+        const area = element('textarea', {
+            className: 'step-with',
+            value: JSON.stringify(step.with || {}, null, 2),
+            attributes: {rows: '3', spellcheck: 'false', placeholder: '"key": "value"'}
+        });
+        area.addEventListener('input', () => {
+            try {
+                const parsed = area.value.trim() ? JSON.parse(area.value) : {};
+                if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
+                    throw new Error('kein Objekt');
+                }
+                step.with = parsed;
+                area.classList.remove('field-invalid');
+            } catch (error) {
+                area.classList.add('field-invalid');
+            }
+        });
+        return area;
+    }
+
+    function splitList(text) {
+        return text.split(/[,\s]+/).map(item => item.trim()).filter(Boolean);
+    }
+
+    function setWithValue(step, name, value, area) {
+        step.with = step.with || {};
+        if (value === undefined) {
+            delete step.with[name];
+        } else {
+            step.with[name] = value;
+        }
+        area.value = JSON.stringify(step.with, null, 2);
+        area.classList.remove('field-invalid');
+    }
+
+    function paramFields(step, area) {
+        const definition = libraryState.modules.find(item => item.name === step.module);
+        return (definition?.params || []).map(param => {
+            const isList = param.type === 'list';
+            const current = step.with?.[param.name];
+            const shown = Array.isArray(current) ? current.join(', ') : (current ?? '');
+            const hasDefault = param.default !== undefined && param.default !== null;
+            const placeholder = hasDefault ? (Array.isArray(param.default) ? param.default.join(', ') : String(param.default)) : '';
+            const input = textInput(shown, value => {
+                if (isList) {
+                    const items = splitList(value);
+                    setWithValue(step, param.name, items.length ? items : undefined, area);
+                } else {
+                    setWithValue(step, param.name, value === '' ? undefined : value, area);
+                }
+            }, {placeholder, title: param.description || undefined});
+            const hint = isList ? t('library.hint_list') : (param.required ? t('library.hint_required') : '');
+            return labeled(hint ? `${param.name} (${hint})` : param.name, input, 'step-field');
+        });
+    }
+
+    function moduleFields(step) {
+        const version = element('input', {
+            value: step.version ?? '',
+            attributes: {type: 'number', min: '0', step: '1'},
+            on: {input: event => setOptional(step, 'version', Number(event.target.value) || 0)}
+        });
+        const moduleInput = textInput(step.module, value => { step.module = value; }, {list: 'module-options', placeholder: t('library.module_name_placeholder')});
+        moduleInput.addEventListener('change', () => renderFlow());
+        const area = withArea(step);
+        return element('div', {className: 'step-fields'}, [
+            labeled(t('library.label_name'), textInput(step.name, value => setOptional(step, 'name', value))),
+            labeled(t('library.label_module'), moduleInput),
+            labeled(t('library.label_version'), version),
+            labeled('Register', textInput(step.register, value => setOptional(step, 'register', value))),
+            ...paramFields(step, area),
+            labeled(t('library.label_params'), area, 'step-field step-wide')
+        ]);
+    }
+
+    function configDeployFields(step) {
+        step.with = step.with || {};
+        const values = step.with;
+        const destination = textInput(values.dest, value => setOptional(values, 'dest', value), {placeholder: t('library.config_dest_placeholder')});
+        destination.addEventListener('change', async () => {
+            const directory = destination.value.trim();
+            const name = values.config_name;
+            const version = values.config_version;
+            if (!directory.endsWith('/') || !name || !version) return;
+            try {
+                const config = await configRequest(`/api/library/configs/${encodeURIComponent(name)}/versions/${version}`);
+                if (values.dest !== directory || values.config_name !== name || values.config_version !== version) return;
+                destination.value = directory + (config.filename || config.name);
+                values.dest = destination.value;
+            } catch (error) { feedback(error.message); }
+        });
+        const config = element('select', {attributes: {'data-config-select': ''}, on: {change: event => {
+            setOptional(values, 'config_name', event.target.value);
+            const selected = libraryState.configs.find(item => item.name === event.target.value);
+            setOptional(values, 'config_version', selected?.version);
+            renderFlowInspector();
+        }}});
+        updateConfigSelect(config, values.config_name);
+        const version = element('input', {value: values.config_version ?? '', attributes: {type: 'number', min: '1', max: '2147483647', step: '1'}, on: {input: event => {
+            const value = Number(event.target.value);
+            setOptional(values, 'config_version', Number.isInteger(value) && value > 0 && value <= 2147483647 ? value : undefined);
+            event.target.classList.toggle('field-invalid', !Number.isInteger(value) || value < 1 || value > 2147483647);
+        }}});
+        const validator = element('select', {on: {change: event => setOptional(values, 'validator', event.target.value)}}, [
+            element('option', {text: t('library.config_validator_none'), value: ''}),
+            element('option', {text: 'nginx', value: 'nginx'}),
+            element('option', {text: 'sshd', value: 'sshd'})
+        ]);
+        validator.value = values.validator || '';
+        return element('div', {className: 'step-fields'}, [
+            labeled(t('library.label_name'), textInput(step.name, value => setOptional(step, 'name', value))),
+            labeled(t('library.config_name'), config),
+            labeled(t('library.config_version'), version),
+            labeled(t('library.config_dest'), destination),
+            ...['mode', 'owner', 'group'].map(key => labeled(t(`library.config_${key}`), textInput(values[key], value => setOptional(values, key, value)))),
+            labeled(t('library.config_validator'), validator),
+            labeled(t('library.config_service'), textInput(values.service, value => setOptional(values, 'service', value))),
+            labeled(t('library.config_register'), textInput(step.register, value => setOptional(step, 'register', value)))
+        ]);
+    }
+
+    function conditionFields(step) {
+        return element('div', {className: 'step-fields'}, [
+            labeled(t('library.label_condition'), textInput(step.if, value => { step.if = value; }, {placeholder: t('library.condition_placeholder')}), 'step-field step-wide')
+        ]);
+    }
+
+    const flowColumn = 260;
+    const flowRow = 160;
+    const flowNodeWidth = 210;
+    const endLabels = {normal: 'End Normal', fail: 'End Fail', success: 'End Success'};
+    const endSuccessQuestion = t('library.confirm_end_success');
+    let flow = emptyFlow();
+    let flowSelection = null;
+    let flowDrag = null;
+    let flowZoom = 1;
+
+    function endFields(step) {
+        const type = element('select', {
+            on: {
+                change: event => {
+                    if (event.target.value === 'success' && !confirm(endSuccessQuestion)) {
+                        event.target.value = step.end;
+                        return;
+                    }
+                    step.end = event.target.value;
+                    if (step.end !== 'fail') {
+                        delete step.message;
+                    }
+                    renderFlow();
+                }
+            }
+        }, Object.entries(endLabels).map(([value, label]) => element('option', {text: label, value})));
+        type.value = step.end;
+        const fields = [labeled(t('library.label_end'), type, 'step-field step-wide')];
+        if (step.end === 'fail') {
+            fields.push(labeled(t('library.label_message'), textInput(step.message, value => setOptional(step, 'message', value), {placeholder: t('library.message_placeholder')}), 'step-field step-wide'));
+        }
+        return element('div', {className: 'step-fields'}, fields);
+    }
+
+    function emptyFlow() {
+        return {nodes: [], edges: [], seq: 0};
+    }
+
+    function flowNode(id) {
+        return flow.nodes.find(node => node.id === id);
+    }
+
+    function flowIncoming(nodeID) {
+        return flow.edges.find(edge => edge.to === nodeID);
+    }
+
+    function flowOutgoing(nodeID, port) {
+        return flow.edges.find(edge => edge.from === nodeID && edge.port === port);
+    }
+
+    function edgeKey(edge) {
+        return `${edge.from}:${edge.port}`;
+    }
+
+    function addFlowNode(kind, step, x, y) {
+        flow.seq += 1;
+        const node = {id: `n${flow.seq}`, kind, step, x: Math.round(x), y: Math.round(y)};
+        flow.nodes.push(node);
+        return node;
+    }
+
+    function addFlowBlock(block, x, y) {
+        if (block.type === 'end' && block.end === 'success' && !confirm(endSuccessQuestion)) {
+            return;
+        }
+        const left = Math.max(0, x);
+        const top = Math.max(0, y);
+        let node;
+        if (block.type === 'condition') {
+            node = addFlowNode('condition', {if: ''}, left, top);
+        } else if (block.type === 'end') {
+            node = addFlowNode('end', {end: block.end}, left, top);
+        } else {
+            node = addFlowNode('module', {module: block.module || '', with: {}}, left, top);
+        }
+        closeOpenFlow();
+        flowSelection = {type: 'node', id: node.id};
+        renderFlow();
+    }
+
+    function dropOrphanEnds(ids) {
+        ids.forEach(id => {
+            if (flowNode(id)?.kind === 'end' && !flowIncoming(id)) {
+                flow.nodes = flow.nodes.filter(node => node.id !== id);
+            }
+        });
+    }
+
+    function closeOpenFlow() {
+        flow.nodes.slice().forEach(node => {
+            const ports = node.kind === 'end' ? [] : node.kind === 'condition' ? ['then', 'else'] : ['out'];
+            ports.forEach(port => {
+                if (flowOutgoing(node.id, port)) {
+                    return;
+                }
+                const offset = port === 'then' ? -flowRow : port === 'else' ? flowRow : 0;
+                const end = addFlowNode('end', {end: 'normal'}, node.x + flowColumn, node.y + offset);
+                flow.edges.push({from: node.id, port, to: end.id});
+            });
+        });
+        keepFlowInView();
+    }
+
+    function keepFlowInView() {
+        const minX = Math.min(...flow.nodes.map(node => node.x));
+        const minY = Math.min(...flow.nodes.map(node => node.y));
+        const dx = minX < 0 ? 40 - minX : 0;
+        const dy = minY < 0 ? 40 - minY : 0;
+        if (dx || dy) {
+            flow.nodes.forEach(node => {
+                node.x += dx;
+                node.y += dy;
+            });
+        }
+    }
+
+    function flowAncestors(nodeID) {
+        const seen = new Set();
+        let edge = flowIncoming(nodeID);
+        while (edge && !seen.has(edge.from)) {
+            seen.add(edge.from);
+            edge = flowIncoming(edge.from);
+        }
+        return seen;
+    }
+
+    function connectFlow(fromID, port, toID) {
+        if (flowNode(toID)?.kind === 'start') {
+            throw new Error(t('library.err_start_input'));
+        }
+        if (fromID === toID) {
+            throw new Error(t('library.err_self'));
+        }
+        if (flowAncestors(fromID).has(toID)) {
+            throw new Error(t('library.err_loop'));
+        }
+        const replaced = flow.edges.filter(edge => (edge.from === fromID && edge.port === port) || edge.to === toID).map(edge => edge.to);
+        flow.edges = flow.edges.filter(edge => !((edge.from === fromID && edge.port === port) || edge.to === toID));
+        flow.edges.push({from: fromID, port, to: toID});
+        dropOrphanEnds(replaced);
+        closeOpenFlow();
+    }
+
+    function addFlowChain(steps, x, y, depth, from) {
+        let cursor = x;
+        let previous = from;
+        steps.forEach(item => {
+            const condition = Boolean(item.if);
+            const ending = Boolean(item.end);
+            const node = condition
+                ? addFlowNode('condition', {if: item.if}, cursor, y)
+                : ending
+                    ? addFlowNode('end', {end: item.end, message: item.message || ''}, cursor, y)
+                    : addFlowNode('module', JSON.parse(JSON.stringify(item)), cursor, y);
+            if (previous) {
+                flow.edges.push({from: previous.nodeId, port: previous.port, to: node.id});
+            }
+            if (condition) {
+                const offset = flowRow * (depth + 1);
+                const thenEnd = addFlowChain(item.then || [], cursor + flowColumn, y - offset, depth + 1, {nodeId: node.id, port: 'then'});
+                const elseEnd = addFlowChain(item.else || [], cursor + flowColumn, y + offset, depth + 1, {nodeId: node.id, port: 'else'});
+                cursor = Math.max(thenEnd, elseEnd);
+            } else {
+                cursor += flowColumn;
+            }
+            previous = ending ? null : {nodeId: node.id, port: 'out'};
+        });
+        return cursor;
+    }
+
+    function expandFlowSteps(steps) {
+        let count = 0;
+        function validate(items) {
+            items.forEach((item, index) => {
+                if (item.end && index < items.length - 1) throw new Error(t('library.err_unreachable_steps'));
+                if (item.if) { validate(item.then || []); validate(item.else || []); }
+            });
+        }
+        function expand(items, continuation) {
+            const result = [];
+            for (let index = 0; index < items.length; index += 1) {
+                const item = items[index];
+                if (++count > 2000) throw new Error(t('library.err_flow_too_large'));
+                if (item.end) return [...result, item];
+                if (item.if) {
+                    const rest = items.slice(index + 1).concat(continuation);
+                    result.push({...item, then: expand(item.then || [], rest), else: expand(item.else || [], rest)});
+                    return result;
+                }
+                result.push(item);
+            }
+            return continuation.length ? result.concat(expand(continuation, [])) : result;
+        }
+        validate(steps);
+        return expand(steps, []);
+    }
+
+    function graphFromSteps(steps) {
+        const expanded = expandFlowSteps(steps);
+        flow = emptyFlow();
+        flowSelection = null;
+        const start = addFlowNode('start', {}, 0, 0);
+        addFlowChain(expanded, flowColumn, 0, 0, {nodeId: start.id, port: 'out'});
+        closeOpenFlow();
+        const minX = Math.min(...flow.nodes.map(node => node.x));
+        const minY = Math.min(...flow.nodes.map(node => node.y));
+        flow.nodes.forEach(node => {
+            node.x += 40 - minX;
+            node.y += 40 - minY;
+        });
+    }
+
+    function endStep(step) {
+        const result = {end: step.end};
+        if (step.end === 'fail' && String(step.message || '').trim()) {
+            result.message = String(step.message).trim();
+        }
+        return result;
+    }
+
+    function graphToSteps() {
+        const start = flow.nodes.find(node => node.kind === 'start');
+        const orphans = flow.nodes.filter(node => node.kind !== 'start' && !flowIncoming(node.id));
+        if (!start || orphans.length > 0) {
+            throw new Error(t('library.err_chain'));
+        }
+        const visited = new Set([start.id]);
+        const chain = startID => {
+            const steps = [];
+            let currentID = startID;
+            while (currentID) {
+                if (visited.has(currentID)) {
+                    throw new Error(t('library.err_cycle'));
+                }
+                visited.add(currentID);
+                const node = flowNode(currentID);
+                if (node.kind === 'end') {
+                    steps.push(endStep(node.step));
+                    break;
+                }
+                const step = JSON.parse(JSON.stringify(node.step));
+                if (node.kind === 'condition') {
+                    if (!String(step.if || '').trim()) {
+                        throw new Error(t('library.err_condition_empty'));
+                    }
+                    const thenEdge = flowOutgoing(currentID, 'then');
+                    const elseEdge = flowOutgoing(currentID, 'else');
+                    steps.push({if: step.if, then: thenEdge ? chain(thenEdge.to) : [], else: elseEdge ? chain(elseEdge.to) : []});
+                } else {
+                    if (!String(step.module || '').trim()) {
+                        throw new Error(t('library.err_module_empty'));
+                    }
+                    if (step.module === 'config-deploy' && (!step.with?.config_name || !Number.isInteger(step.with.config_version) || step.with.config_version < 1 || step.with.config_version > 2147483647 || !step.with.dest)) {
+                        throw new Error(t('library.config_step_required'));
+                    }
+                    if (step.module === 'config-deploy' && step.with.dest.endsWith('/')) {
+                        throw new Error(t('library.config_dest_unresolved'));
+                    }
+                    if (step.module === 'config-deploy' && step.with.service && !step.with.validator) {
+                        throw new Error(t('library.config_service_requires_validator'));
+                    }
+                    steps.push(step);
+                }
+                const next = flowOutgoing(currentID, 'out');
+                currentID = next ? next.to : null;
+            }
+            return steps;
+        };
+        const first = flowOutgoing(start.id, 'out');
+        const steps = first ? chain(first.to) : [];
+        if (visited.size !== flow.nodes.length) {
+            throw new Error(t('library.err_unconnected'));
+        }
+        return steps;
+    }
+
+    function removeSelection() {
+        if (!flowSelection) {
+            return;
+        }
+        if (flowSelection.type === 'node') {
+            const removedID = flowSelection.id;
+            if (flowNode(removedID)?.kind === 'start') {
+                feedback(t('library.err_start_remove'));
+                return;
+            }
+            const targets = flow.edges.filter(edge => edge.from === removedID).map(edge => edge.to);
+            flow.nodes = flow.nodes.filter(node => node.id !== removedID);
+            flow.edges = flow.edges.filter(edge => edge.from !== removedID && edge.to !== removedID);
+            dropOrphanEnds(targets);
+        } else {
+            const edge = flow.edges.find(item => edgeKey(item) === flowSelection.id);
+            flow.edges = flow.edges.filter(item => edgeKey(item) !== flowSelection.id);
+            dropOrphanEnds(edge ? [edge.to] : []);
+        }
+        closeOpenFlow();
+        flowSelection = null;
+        renderFlow();
+    }
+
+    function endMeta(step) {
+        if (step.end === 'fail') {
+            return step.message || t('library.end_last_error');
+        }
+        return step.end === 'success' ? t('library.end_success') : t('library.end_normal');
+    }
+
+    function conditionDescription(expression) {
+        const value = String(expression || '').trim();
+        if (!value) return t('library.expr_missing');
+        const changed = /^([a-zA-Z_][a-zA-Z0-9_]*)\.changed$/.exec(value);
+        return changed ? t('library.condition_changed_question', {result: changed[1]}) : t('library.condition_expression_question', {expression: value});
+    }
+
+    function flowNodeHTML(node) {
+        const selected = flowSelection?.type === 'node' && flowSelection.id === node.id;
+        const kind = node.kind;
+        const titles = {start: 'Runbook Init', condition: t('library.block_condition')};
+        let title = titles[kind] || node.step.name || node.step.module || t('library.step_module');
+        let meta = node.step.module || t('library.module_missing');
+        if (kind === 'start') {
+            meta = t('library.start');
+        } else if (kind === 'end') {
+            title = endLabels[node.step.end] || 'End';
+            meta = endMeta(node.step);
+        } else if (kind === 'condition') {
+            meta = conditionDescription(node.step.if);
+        }
+        let outputs = [[t('library.port_next'), 'out']];
+        if (kind === 'condition') {
+            outputs = [[t('library.condition_yes'), 'then', t('library.condition_yes_hint')], [t('library.condition_no'), 'else', t('library.condition_no_hint')]];
+        } else if (kind === 'end') {
+            outputs = [];
+        }
+        const rows = outputs.map(([label, port, hint]) => `<div class="flow-row"${hint ? ` title="${escapeHTML(hint)}"` : ''}>${escapeHTML(label)}<span class="flow-port flow-port-out" data-node="${node.id}" data-port="${port}"></span></div>`).join('');
+        const input = kind === 'start' ? '' : `<span class="flow-port flow-port-in" data-node="${node.id}"></span>`;
+        const cssKind = kind === 'end' ? `flow-end flow-end-${node.step.end}` : `flow-${kind}`;
+        return `<div class="flow-node ${cssKind}${selected ? ' selected' : ''}" data-node="${node.id}" style="left:${node.x}px;top:${node.y}px"><div class="flow-node-head">${escapeHTML(title)}</div><div class="flow-node-meta" title="${escapeHTML(kind === 'condition' ? node.step.if || meta : meta)}">${escapeHTML(meta)}</div>${rows}${input}</div>`;
+    }
+
+    function portCenter(port) {
+        const stage = document.querySelector('#flow-stage').getBoundingClientRect();
+        const rect = port.getBoundingClientRect();
+        return {x: (rect.left - stage.left + rect.width / 2) / flowZoom, y: (rect.top - stage.top + rect.height / 2) / flowZoom};
+    }
+
+    function linkPath(from, to) {
+        const curve = Math.max(60, Math.abs(to.x - from.x) / 2);
+        return `M ${from.x} ${from.y} C ${from.x + curve} ${from.y} ${to.x - curve} ${to.y} ${to.x} ${to.y}`;
+    }
+
+    function renderFlowNodes() {
+        document.querySelector('#flow-nodes').innerHTML = flow.nodes.map(flowNodeHTML).join('');
+    }
+
+    function renderFlowLinks() {
+        const paths = [];
+        flow.edges.forEach(edge => {
+            const source = document.querySelector(`.flow-port-out[data-node="${edge.from}"][data-port="${edge.port}"]`);
+            const target = document.querySelector(`.flow-port-in[data-node="${edge.to}"]`);
+            if (!source || !target) {
+                return;
+            }
+            const key = edgeKey(edge);
+            const d = linkPath(portCenter(source), portCenter(target));
+            const selected = flowSelection?.type === 'edge' && flowSelection.id === key;
+            paths.push(`<path class="flow-link-hit" data-edge="${key}" d="${d}"></path><path class="flow-link${selected ? ' selected' : ''}" d="${d}"></path>`);
+        });
+        document.querySelector('#flow-links').innerHTML = paths.join('');
+    }
+
+    function resizeFlowStage() {
+        const canvas = document.querySelector('#flow-canvas');
+        const stage = document.querySelector('#flow-stage');
+        const width = Math.max(canvas.clientWidth, ...flow.nodes.map(node => node.x + flowNodeWidth + 80));
+        const height = Math.max(canvas.clientHeight, ...flow.nodes.map(node => node.y + 220));
+        stage.style.width = `${width}px`;
+        stage.style.height = `${height}px`;
+    }
+
+    function renderFlowInspector() {
+        const box = document.querySelector('#flow-inspector');
+        if (flowSelection?.type === 'edge') {
+            box.replaceChildren(
+                element('p', {className: 'panel-note', text: t('library.edge_selected')}),
+                element('button', {className: 'danger', text: t('library.remove_edge'), attributes: {type: 'button'}, on: {click: removeSelection}})
+            );
+            return;
+        }
+        const node = flowSelection?.type === 'node' ? flowNode(flowSelection.id) : null;
+        if (!node) {
+            box.replaceChildren(element('p', {className: 'panel-note', text: t('library.select_hint')}));
+            return;
+        }
+        if (node.kind === 'start') {
+            box.replaceChildren(
+                element('div', {className: 'eyebrow', text: t('library.start')}),
+                element('p', {className: 'panel-note', text: t('library.start_note')})
+            );
+            return;
+        }
+        const fields = node.kind === 'condition' ? conditionFields(node.step) : node.kind === 'end' ? endFields(node.step) : node.step.module === 'config-deploy' ? configDeployFields(node.step) : moduleFields(node.step);
+        box.replaceChildren(
+            element('div', {className: 'eyebrow', text: node.kind === 'condition' ? t('library.block_condition') : node.kind === 'end' ? t('library.label_end') : t('library.step_module')}),
+            fields,
+            element('button', {className: 'danger', text: t('library.remove_node'), attributes: {type: 'button'}, on: {click: removeSelection}})
+        );
+    }
+
+    function renderFlow() {
+        renderFlowNodes();
+        resizeFlowStage();
+        renderFlowLinks();
+        renderFlowInspector();
+    }
+
+    function renderPalette() {
+        const modules = [...new Set(libraryState.modules.map(item => item.name))];
+        document.querySelector('#palette-modules').innerHTML = modules.length
+            ? modules.map(name => `<div class="palette-item" draggable="true" data-block="${escapeHTML(JSON.stringify({type: 'module', module: name}))}">${escapeHTML(name)}</div>`).join('')
+            : `<p class="panel-note">${escapeHTML(t('library.no_modules'))}</p>`;
+    }
+
+    function onPaletteDragStart(event) {
+        const item = event.target.closest('.palette-item');
+        if (!item) {
+            return;
+        }
+        event.dataTransfer.setData('text/plain', item.dataset.block);
+        event.dataTransfer.effectAllowed = 'copy';
+    }
+
+    function onPaletteClick(event) {
+        const item = event.target.closest('.palette-item');
+        if (!item) {
+            return;
+        }
+        const rightmost = Math.max(...flow.nodes.map(node => node.x));
+        const spot = freeFlowSpot(rightmost + flowColumn, 40);
+        addFlowBlock(JSON.parse(item.dataset.block), spot.x, spot.y);
+    }
+
+    function freeFlowSpot(x, y) {
+        let top = y;
+        while (flow.nodes.some(node => Math.abs(node.x - x) < flowNodeWidth && Math.abs(node.y - top) < 110)) {
+            top += 130;
+        }
+        return {x, y: top};
+    }
+
+    function onFlowDrop(event) {
+        event.preventDefault();
+        let block;
+        try {
+            block = JSON.parse(event.dataTransfer.getData('text/plain'));
+        } catch (error) {
+            return;
+        }
+        const stage = document.querySelector('#flow-stage').getBoundingClientRect();
+        addFlowBlock(block, (event.clientX - stage.left) / flowZoom - flowNodeWidth / 2, (event.clientY - stage.top) / flowZoom - 20);
+    }
+
+    function onFlowPointerDown(event) {
+        if (event.button !== 0) {
+            return;
+        }
+        document.querySelector('#flow-canvas').focus({preventScroll: true});
+        const port = event.target.closest('.flow-port-out');
+        if (port) {
+            event.preventDefault();
+            flowDrag = {type: 'connect', from: port.dataset.node, port: port.dataset.port};
+            document.querySelector('#flow-links').insertAdjacentHTML('beforeend', '<path id="flow-temp" class="flow-link flow-link-temp"></path>');
+            return;
+        }
+        const link = event.target.closest('[data-edge]');
+        if (link) {
+            flowSelection = {type: 'edge', id: link.dataset.edge};
+            renderFlow();
+            return;
+        }
+        const nodeElement = event.target.closest('.flow-node');
+        if (!nodeElement) {
+            flowSelection = null;
+            renderFlow();
+            return;
+        }
+        const node = flowNode(nodeElement.dataset.node);
+        flowSelection = {type: 'node', id: node.id};
+        if (event.target.closest('.flow-node-head')) {
+            flowDrag = {type: 'move', id: node.id, pointerX: event.clientX, pointerY: event.clientY, nodeX: node.x, nodeY: node.y};
+        }
+        renderFlow();
+    }
+
+    function onFlowPointerMove(event) {
+        if (!flowDrag) {
+            return;
+        }
+        if (flowDrag.type === 'move') {
+            const node = flowNode(flowDrag.id);
+            node.x = Math.max(0, flowDrag.nodeX + (event.clientX - flowDrag.pointerX) / flowZoom);
+            node.y = Math.max(0, flowDrag.nodeY + (event.clientY - flowDrag.pointerY) / flowZoom);
+            const nodeElement = document.querySelector(`.flow-node[data-node="${node.id}"]`);
+            nodeElement.style.left = `${node.x}px`;
+            nodeElement.style.top = `${node.y}px`;
+            resizeFlowStage();
+            renderFlowLinks();
+            return;
+        }
+        const source = document.querySelector(`.flow-port-out[data-node="${flowDrag.from}"][data-port="${flowDrag.port}"]`);
+        const temp = document.querySelector('#flow-temp');
+        if (source && temp) {
+            const stage = document.querySelector('#flow-stage').getBoundingClientRect();
+            temp.setAttribute('d', linkPath(portCenter(source), {x: (event.clientX - stage.left) / flowZoom, y: (event.clientY - stage.top) / flowZoom}));
+        }
+    }
+
+    function onFlowPointerUp(event) {
+        const drag = flowDrag;
+        flowDrag = null;
+        if (!drag || drag.type !== 'connect') {
+            return;
+        }
+        document.querySelector('#flow-temp')?.remove();
+        const target = document.elementsFromPoint(event.clientX, event.clientY).map(item => item.closest('.flow-node')).find(Boolean);
+        if (!target) {
+            return;
+        }
+        try {
+            connectFlow(drag.from, drag.port, target.dataset.node);
+            renderFlow();
+        } catch (error) {
+            feedback(error.message);
+        }
+    }
+
+    function onFlowKeyDown(event) {
+        if (flowSelection && (event.key === 'Delete' || event.key === 'Backspace')) {
+            event.preventDefault();
+            removeSelection();
+        }
+    }
+
+    function setFlowZoom(zoom, anchorX, anchorY) {
+        const canvas = document.querySelector('#flow-canvas');
+        const next = Math.min(2, Math.max(0.4, Math.round(zoom * 100) / 100));
+        if (next === flowZoom) {
+            return;
+        }
+        const ratio = next / flowZoom;
+        const scrollLeft = (canvas.scrollLeft + anchorX) * ratio - anchorX;
+        const scrollTop = (canvas.scrollTop + anchorY) * ratio - anchorY;
+        flowZoom = next;
+        document.querySelector('#flow-stage').style.transform = `scale(${flowZoom})`;
+        canvas.scrollLeft = scrollLeft;
+        canvas.scrollTop = scrollTop;
+    }
+
+    function onFlowWheel(event) {
+        if (!event.deltaY) {
+            return;
+        }
+        event.preventDefault();
+        const rect = document.querySelector('#flow-canvas').getBoundingClientRect();
+        setFlowZoom(flowZoom * (event.deltaY < 0 ? 1.1 : 1 / 1.1), event.clientX - rect.left, event.clientY - rect.top);
+    }
+
+    function renderVisual() {
+        document.querySelector('#visual-name').value = visualRunbook.name || '';
+        document.querySelector('#visual-description').value = visualRunbook.description || '';
+        renderPalette();
+        renderFlow();
+    }
+
+    function renderModuleOptions() {
+        const names = [...new Set(libraryState.modules.map(item => item.name))];
+        document.querySelector('#module-options').replaceChildren(...names.map(name => element('option', {value: name})));
+    }
+
+    async function checkLibrary() {
+        try {
+            const result = await sendImport({content: await editorYAML(), dryRun: true});
+            if (result.status === 422) {
+                renderReport(result.report, t('library.check_missing'));
+                await appendMissingStubs(result.report.missing || []);
+                return;
+            }
+            const headings = {200: t('library.check_ok'), 409: t('library.check_conflict')};
+            renderReport(result.report, headings[result.status]);
+            feedback(t('library.not_saved'));
+        } catch (error) {
+            feedback(error.message);
+        }
+    }
+
+    async function saveLibrary() {
+        const button = document.querySelector('#library-save');
+        button.disabled = true;
+        try {
+            const content = await editorYAML();
+            let result = await sendImport({content});
+            if (result.status === 409) {
+                renderReport(result.report, t('library.conflict_title'));
+                if (!confirm(t('library.confirm_new_version'))) {
+                    feedback(t('library.cancelled'));
+                    return;
+                }
+                result = await sendImport({content, confirm: true});
+            }
+            if (result.status === 422) {
+                renderReport(result.report, t('library.save_missing'));
+                await appendMissingStubs(result.report.missing || []);
+                return;
+            }
+            renderReport(result.report, t('library.saved'));
+            feedback(t('library.saved'));
+            await refreshLibrary();
+        } catch (error) {
+            feedback(error.message);
+        } finally {
+            button.disabled = false;
+        }
+    }
+
+    async function loadIntoEditor(kind, name, version) {
+        const params = new URLSearchParams();
+        if (version) params.set('version', version);
+        if (kind === 'runbook') params.set('format', 'runbook');
+        const query = params.toString() ? `?${params}` : '';
+        const response = await fetch(`/api/library/${libraryPaths[kind]}/${encodeURIComponent(name)}/export${query}`);
+        if (!response.ok) {
+            throw new Error(await readError(response));
+        }
+        const yaml = await response.text();
+        if (kind === 'module') {
+            editorMode = 'yaml';
+            updateModeControls();
+        }
+        await setEditorYAML(yaml);
+        document.querySelector('#editor-title').textContent = t('library.editor_edit', {kind: kindLabels[kind], name}) + (version ? t('library.version_suffix', {version}) : '');
+        hideReport();
+        feedback('');
+        window.scrollTo({top: 0, behavior: 'smooth'});
+    }
+
+    function resetEditor() {
+        visualRunbook = emptyRunbook();
+        visualRest = '';
+        graphFromSteps(visualRunbook.steps);
+        document.querySelector('#library-yaml').value = '';
+        document.querySelector('#editor-title').textContent = t('library.editor_new');
+        hideReport();
+        feedback('');
+        renderVisual();
+    }
+
+    async function toggleHistory(button) {
+        const row = button.closest('tr');
+        const key = `${button.dataset.kind}:${button.dataset.name}`;
+        const existing = [...document.querySelectorAll('.history-row')].find(item => item.dataset.historyKey === key);
+        if (existing) {
+            existing.remove();
+            return;
+        }
+        const versions = await request(`/api/library/${libraryPaths[button.dataset.kind]}/${encodeURIComponent(button.dataset.name)}/versions`);
+        const items = [...versions].sort((a, b) => b.version - a.version).map(version => `<li><span>v${version.version} · ${escapeHTML(formatDate(version.created_at))}</span><div class="table-actions"><button type="button" class="secondary-action" data-action="load-version" data-kind="${escapeHTML(button.dataset.kind)}" data-name="${escapeHTML(button.dataset.name)}" data-version="${version.version}">${t('library.load')}</button><a class="secondary-action" href="/api/library/${libraryPaths[button.dataset.kind]}/${encodeURIComponent(button.dataset.name)}/export?version=${version.version}" download>${t('library.export')}</a></div></li>`).join('');
+        row.insertAdjacentHTML('afterend', `<tr class="history-row" data-history-key="${escapeHTML(key)}"><td colspan="4"><ul class="history-list">${items || `<li>${escapeHTML(t('library.no_versions'))}</li>`}</ul></td></tr>`);
+    }
+
+    async function deleteModule(name) {
+        if (!confirm(t('library.confirm_delete_module', {name}))) {
+            return;
+        }
+        const response = await fetch(`/api/library/modules/${encodeURIComponent(name)}`, {method: 'DELETE'});
+        if (response.status === 409) {
+            throw new Error(t('library.err_module_in_use'));
+        }
+        if (!response.ok) {
+            throw new Error(await readError(response));
+        }
+        feedback(t('library.module_deleted', {name}));
+        await refreshLibrary();
+    }
+
+    function renderTable(kind) {
+        const items = libraryState[libraryPaths[kind]];
+        const path = libraryPaths[kind];
+        document.querySelector(`#${kind}-list`).innerHTML = items.length ? items.map(item => `<tr><td><strong>${escapeHTML(item.name)}</strong></td><td>v${item.version}</td><td>${escapeHTML(formatDate(item.updated_at))}</td><td><div class="table-actions"><button type="button" class="secondary-action" data-action="edit" data-kind="${kind}" data-name="${escapeHTML(item.name)}">${t('library.edit')}</button><button type="button" class="secondary-action" data-action="history" data-kind="${kind}" data-name="${escapeHTML(item.name)}">${t('library.history')}</button>${kind === 'runbook' ? `<a class="secondary-action" href="/tasks?runbook=${encodeURIComponent(item.name)}">${t('library.run')}</a>` : ''}<a class="secondary-action" href="/api/library/${path}/${encodeURIComponent(item.name)}/export" download>${t('library.export')}</a>${kind === 'module' ? `<button type="button" class="danger" data-action="delete" data-name="${escapeHTML(item.name)}">${t('common.delete')}</button>` : ''}</div></td></tr>`).join('') : `<tr><td colspan="4" class="empty">${kind === 'runbook' ? t('library.no_runbooks') : t('library.no_modules')}</td></tr>`;
+    }
+
+    async function refreshLibrary() {
+        const [runbooks, modules] = await Promise.all([request('/api/library/runbooks'), request('/api/library/modules')]);
+        libraryState = {...libraryState, runbooks: runbooks || [], modules: modules || []};
+        renderTable('runbook');
+        renderTable('module');
+        renderModuleOptions();
+        renderPalette();
+    }
+
+    async function refreshBuiltinModules() {
+        const modules = await request('/api/library/builtin-modules');
+        const rows = [{name: 'config-deploy', type: t('library.module_runbook_builtin')}, ...modules.map(module => ({name: module.name, type: t(module.supported ? 'library.module_agent_builtin' : 'library.module_unsupported')}))];
+        document.querySelector('#builtin-module-list').innerHTML = rows.map(item => `<tr><td><strong>${escapeHTML(item.name)}</strong></td><td>${escapeHTML(item.type)}</td></tr>`).join('');
+    }
+
+    function configFeedback(message) {
+        document.querySelector('#config-feedback').textContent = message;
+    }
+
+    function updateConfigSelect(select, selectedName) {
+        const names = libraryState.configs.map(item => item.name);
+        if (selectedName && !names.includes(selectedName)) names.push(selectedName);
+        select.replaceChildren(element('option', {text: t('library.config_select'), value: ''}), ...names.map(name => { const config = libraryState.configs.find(item => item.name === name); return element('option', {text: config?.filename ? `${name} (${config.filename})` : name, value: name}); }));
+        select.value = selectedName || '';
+    }
+
+    async function configRequest(path, options) {
+        let response;
+        try {
+            response = await fetch(path, options);
+        } catch (error) {
+            throw new Error(t('library.config_network_error'));
+        }
+        if (!response.ok) {
+            const keys = {400: 'library.config_bad_request', 404: 'library.config_not_found', 413: 'library.config_too_large'};
+            throw new Error(t(keys[response.status] || 'library.config_request_error', {status: response.status}));
+        }
+        return response.json();
+    }
+
+    function showConfigVersion(version) {
+        document.querySelector('#config-current-version').textContent = version ? t('library.config_current_version', {version}) : '';
+    }
+
+    async function refreshConfigs() {
+        const configs = await configRequest('/api/library/configs');
+        libraryState.configs = configs || [];
+        document.querySelector('#config-list').innerHTML = libraryState.configs.length ? libraryState.configs.map(item => `<tr><td><strong>${escapeHTML(item.name)}</strong></td><td>${escapeHTML(item.filename || item.name)}</td><td>v${escapeHTML(item.version)}</td><td>${escapeHTML(formatDate(item.updated_at))}</td><td><button type="button" class="secondary-action" data-config-name="${escapeHTML(item.name)}" data-config-version="${escapeHTML(item.version)}">${escapeHTML(t('library.edit'))}</button></td></tr>`).join('') : `<tr><td colspan="5" class="empty">${escapeHTML(t('library.no_configs'))}</td></tr>`;
+        const select = document.querySelector('[data-config-select]');
+        if (select) updateConfigSelect(select, select.value);
+    }
+
+    async function loadConfig(name, version) {
+        const config = await configRequest(`/api/library/configs/${encodeURIComponent(name)}/versions/${version}`);
+        document.querySelector('#config-name').value = config.name;
+        document.querySelector('#config-filename').value = config.filename || config.name;
+        document.querySelector('#config-version').value = config.version;
+        document.querySelector('#config-content').value = config.content;
+        showConfigVersion(config.version);
+        configFeedback('');
+    }
+
+    document.querySelector('#config-form').addEventListener('submit', async event => {
+        event.preventDefault();
+        const name = document.querySelector('#config-name').value.trim();
+        const button = document.querySelector('#config-save');
+        if (!name) {
+            configFeedback(t('library.config_name_required'));
+            return;
+        }
+        button.disabled = true;
+        try {
+            const config = await configRequest(`/api/library/configs/${encodeURIComponent(name)}/versions`, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({filename: document.querySelector('#config-filename').value, content: document.querySelector('#config-content').value})});
+            document.querySelector('#config-name').value = config.name;
+            document.querySelector('#config-version').value = config.version;
+            showConfigVersion(config.version);
+            configFeedback(t('library.config_saved', {version: config.version}));
+            await refreshConfigs();
+        } catch (error) {
+            configFeedback(error.message);
+        } finally {
+            button.disabled = false;
+        }
+    });
+    document.querySelector('#config-load').addEventListener('click', async () => {
+        const name = document.querySelector('#config-name').value.trim();
+        const input = document.querySelector('#config-version');
+        if (!name || !input.value || !input.checkValidity()) {
+            configFeedback(t('library.config_load_required'));
+            return;
+        }
+        try { await loadConfig(name, input.value); } catch (error) { configFeedback(error.message); }
+    });
+    document.querySelector('#config-new').addEventListener('click', () => {
+        document.querySelector('#config-form').reset();
+        showConfigVersion();
+        configFeedback('');
+    });
+    document.querySelector('#config-upload').addEventListener('change', async event => {
+        const file = event.target.files[0];
+        if (!file) return;
+        try {
+            if (file.size > 1048576) throw new Error(t('library.config_too_large'));
+            const content = new TextDecoder('utf-8', {fatal: true}).decode(await file.arrayBuffer());
+            document.querySelector('#config-filename').value = file.name;
+            if (!document.querySelector('#config-name').value.trim()) document.querySelector('#config-name').value = file.name;
+            document.querySelector('#config-content').value = content;
+            document.querySelector('#config-version').value = '';
+            showConfigVersion();
+            configFeedback(t('library.config_file_loaded'));
+        } catch (error) {
+            configFeedback(error instanceof TypeError ? t('library.config_invalid_utf8') : error.message);
+        } finally {
+            event.target.value = '';
+        }
+    });
+    document.querySelector('#config-name').addEventListener('input', () => showConfigVersion());
+    document.querySelector('#config-list').addEventListener('click', async event => {
+        const button = event.target.closest('[data-config-name]');
+        if (!button) return;
+        try { await loadConfig(button.dataset.configName, button.dataset.configVersion); } catch (error) { configFeedback(error.message); }
+    });
+
+    document.addEventListener('click', async event => {
+        const button = event.target.closest('[data-action]');
+        if (!button) {
+            return;
+        }
+        try {
+            switch (button.dataset.action) {
+                case 'edit':
+                    await loadIntoEditor(button.dataset.kind, button.dataset.name);
+                    break;
+                case 'load-version':
+                    await loadIntoEditor(button.dataset.kind, button.dataset.name, button.dataset.version);
+                    break;
+                case 'history':
+                    await toggleHistory(button);
+                    break;
+                case 'delete':
+                    await deleteModule(button.dataset.name);
+                    break;
+            }
+        } catch (error) {
+            feedback(error.message);
+        }
+    });
+
+    refreshBuiltinModules().catch(error => { document.querySelector('#builtin-module-list').textContent = error.message; });
+    document.querySelector('#library-form').addEventListener('submit', event => {
+        event.preventDefault();
+        saveLibrary();
+    });
+    document.querySelector('#library-check').addEventListener('click', checkLibrary);
+    document.querySelector('#editor-reset').addEventListener('click', resetEditor);
+    document.querySelector('#visual-name').addEventListener('input', event => {
+        visualRunbook.name = event.target.value;
+        event.target.setCustomValidity(nameIsValid(visualRunbook.name) ? '' : runbookNameHint);
+    });
+    document.querySelector('#visual-description').addEventListener('input', event => { visualRunbook.description = event.target.value; });
+    document.querySelectorAll('[data-editor-mode]').forEach(button => {
+        button.addEventListener('click', () => switchEditorMode(button.dataset.editorMode));
+    });
+    document.querySelectorAll('[data-library-tab]').forEach(button => {
+        button.addEventListener('click', () => {
+            document.querySelectorAll('[data-library-tab]').forEach(item => {
+                const active = item === button;
+                item.classList.toggle('active', active);
+                item.setAttribute('aria-selected', String(active));
+            });
+            document.querySelectorAll('.tab-panel').forEach(panel => {
+                panel.hidden = panel.id !== button.dataset.libraryTab;
+            });
+        });
+    });
+
+    const flowStage = document.querySelector('#flow-stage');
+    flowStage.addEventListener('pointerdown', onFlowPointerDown);
+    flowStage.addEventListener('dragover', event => event.preventDefault());
+    flowStage.addEventListener('drop', onFlowDrop);
+    document.querySelector('#flow-canvas').addEventListener('keydown', onFlowKeyDown);
+    document.querySelector('#flow-canvas').addEventListener('wheel', onFlowWheel, {passive: false});
+    document.querySelector('#flow-palette').addEventListener('dragstart', onPaletteDragStart);
+    document.querySelector('#flow-palette').addEventListener('click', onPaletteClick);
+    document.querySelector('#flow-inspector').addEventListener('input', () => {
+        renderFlowNodes();
+        renderFlowLinks();
+    });
+    window.addEventListener('pointermove', onFlowPointerMove);
+    window.addEventListener('pointerup', onFlowPointerUp);
+    window.addEventListener('resize', renderFlowLinks);
+
+    graphFromSteps(visualRunbook.steps);
+    renderVisual();
+    updateModeControls();
+    refreshLibrary().catch(error => feedback(error.message));
+    refreshConfigs().catch(error => configFeedback(error.message));
+</script>
+{{end}}

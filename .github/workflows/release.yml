@@ -1,0 +1,28 @@
+name: release-check
+
+on:
+  push:
+    tags: ['v*']
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: make release-check
+      - run: docker build --pull -t thetherian:ci .
+      - run: docker image inspect thetherian:ci
+      - run: npm audit --audit-level=high
+      - uses: actions/upload-artifact@v4
+        with:
+          name: thetherian-1.0.0-artifacts
+          path: tmp/release/

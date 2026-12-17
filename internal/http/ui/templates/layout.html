@@ -1,0 +1,109 @@
+{{define "layout"}}<!doctype html>
+<html lang="{{LangTag}}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{.Title}}</title>
+  <link rel="icon" type="image/svg+xml" href="/logo.svg">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main class="shell">
+    <nav class="side-menu" aria-label="{{T "nav.menu"}}">
+      <a class="brand" href="/"><span class="brand-mark"><img src="/logo.svg" alt="Thetherian Logo"></span><span>Thetherian</span></a>
+      <div class="menu-label">{{T "nav.overview"}}</div>
+      <a class="menu-link{{if eq .Active "/dashboard"}} active{{end}}" href="/dashboard">{{T "nav.dashboard"}}</a>
+      <a class="menu-link{{if eq .Active "/tasks"}} active{{end}}" href="/tasks">{{T "nav.tasks"}}</a>
+      <a class="menu-link{{if eq .Active "/library"}} active{{end}}" href="/library">{{T "nav.library"}}</a>
+      <a class="menu-link{{if eq .Active "/agents"}} active{{end}}" href="/agents">{{T "nav.agents"}}</a>
+      <a class="menu-link{{if eq .Active "/integrations"}} active{{end}}" href="/integrations">{{T "nav.integrations"}}</a>
+      <a class="menu-link{{if eq .Active "/settings"}} active{{end}}" href="/settings">{{T "nav.settings"}}</a>
+      <button class="menu-link logout-button" id="auth-logout" type="button" hidden>{{T "nav.logout"}}</button>
+      <span class="logout-error" id="auth-logout-error" role="alert" hidden>{{T "nav.logout_error"}}</span>
+    </nav>
+    <section class="content{{if .ContentClass}} {{.ContentClass}}{{end}}">{{template "content" .}}</section>
+  </main>
+<dialog class="update-dialog" id="setup-dialog" aria-labelledby="setup-title">
+  <div class="dialog-heading"><div><h2 id="setup-title">{{T "setup.title"}}</h2><p class="panel-note">{{T "setup.lead"}}</p></div></div>
+  <form class="setup-form" id="setup-form">
+    <label class="setting-row"><span>{{T "settings.address"}}</span><input id="setup-address" name="server_address" placeholder="{{T "settings.address_placeholder"}}" required></label>
+    <p class="panel-note">{{T "setup.address_note"}}</p>
+    <label class="setting-row"><span>{{T "settings.language"}}</span><select id="setup-language" name="language">{{range Languages}}<option value="{{.Code}}">{{.Name}}</option>{{end}}</select></label>
+    <label class="setting-row"><span>{{T "settings.timezone"}}</span><input id="setup-timezone" name="timezone" list="timezone-options" required></label>
+    <p class="setup-warning" role="note"><strong>{{T "setup.timezone_warning_title"}}</strong> {{T "setup.timezone_warning"}}</p>
+    <div class="setup-actions"><span class="panel-note" id="setup-feedback" aria-live="polite"></span><button type="submit">{{T "setup.submit"}}</button></div>
+  </form>
+</dialog>
+<datalist id="timezone-options"><option value="Europe/Berlin"></option><option value="Europe/London"></option><option value="Europe/Zurich"></option><option value="UTC"></option><option value="America/New_York"></option><option value="America/Los_Angeles"></option><option value="Asia/Tokyo"></option></datalist>
+<script>
+window.i18n = {code: "{{LangCode}}", tag: "{{LangTag}}", messages: {{I18nMessages}}};
+function t(key, params) {
+  let text = Object.prototype.hasOwnProperty.call(i18n.messages, key) ? i18n.messages[key] : key;
+  if (params) text = text.replace(/\{(\w+)\}/g, (match, name) => (name in params ? params[name] : match));
+  return text;
+}
+</script>
+<script>
+(() => {
+  const nativeFetch = window.fetch.bind(window);
+  const tokenPromise = nativeFetch('/_auth/csrf', {credentials: 'same-origin', cache: 'no-store'}).then(async response => {
+    if (response.status === 404) return null;
+    if (!response.ok) throw new Error('Authentication unavailable');
+    const data = await response.json();
+    if (typeof data.token !== 'string' || !data.token) throw new Error('Authentication unavailable');
+    document.querySelector('#auth-logout').hidden = false;
+    return data.token;
+  });
+  tokenPromise.catch(() => {});
+  window.fetch = async (input, options) => {
+    const request = new Request(input, options);
+    if (new URL(request.url).origin !== location.origin) return nativeFetch(request);
+    const token = await tokenPromise;
+    if (!token) return nativeFetch(request);
+    const headers = new Headers(request.headers);
+    headers.set('X-CSRF-Token', token);
+    return nativeFetch(new Request(request, {headers}));
+  };
+  document.querySelector('#auth-logout').addEventListener('click', async () => {
+    const feedback = document.querySelector('#auth-logout-error');
+    if (feedback) feedback.hidden = true;
+    try {
+      const response = await fetch('/_auth/logout', {method: 'POST'});
+      if (response.ok || response.status === 401) { location.assign('/_auth/login'); return; }
+    } catch (error) {}
+    if (feedback) feedback.hidden = false;
+  });
+})();
+</script>
+<script>
+(async () => {
+  const response = await fetch('/api/settings/server');
+  if (!response.ok) return;
+  const settings = await response.json();
+  if (settings.setup_completed === 'true') return;
+  const dialog = document.querySelector('#setup-dialog');
+  const form = document.querySelector('#setup-form');
+  const feedback = document.querySelector('#setup-feedback');
+  document.querySelector('#setup-address').value = settings.server_address;
+  document.querySelector('#setup-language').value = settings.language;
+  document.querySelector('#setup-timezone').value = settings.timezone;
+  dialog.addEventListener('cancel', event => event.preventDefault());
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    const language = document.querySelector('#setup-language').value;
+    feedback.textContent = '';
+    try {
+      const saved = await fetch('/api/setup', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({server_address: document.querySelector('#setup-address').value, language: language, timezone: document.querySelector('#setup-timezone').value})});
+      if (saved.status === 409) { location.reload(); return; }
+      if (!saved.ok) throw new Error(await saved.text());
+      if (language !== i18n.code) { location.reload(); return; }
+      dialog.close();
+    } catch (error) { feedback.textContent = error.message; }
+  });
+  dialog.showModal();
+})().catch(() => {});
+</script>
+{{template "scripts" .}}
+</body>
+</html>
+{{end}}

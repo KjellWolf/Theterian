@@ -1,0 +1,54 @@
+# TUNING & RUNTIME PARAMETERS: OPTO-GEPARD (ESP32-S3)
+# Adjust motion, safety thresholds, and telemetry behavior here without changing core logic.
+
+[RC_INPUT_AND_FAILSAFE]
+IBUS_BAUD_RATE: 115200
+IBUS_FAILSAFE_TIMEOUT_MS: 150       # Enter FAILSAFE if no valid i-BUS frame for > 150 ms
+STICK_MIN_US: 1000
+STICK_CENTER_US: 1500
+STICK_MAX_US: 2000
+STICK_DEADBAND_US: 25               # Neutral zone around 1500 us (+/- 25 us)
+SWITCH_THRESHOLD_LOW_US: 1250
+SWITCH_THRESHOLD_HIGH_US: 1750
+
+[DRIVE_SKID_STEERING]
+# Bench-Test safety: keep MAX_DRIVE_PWM around 120 (~47%) when testing 12V loads on 24V bus.
+# Raise toward 255 for full 24V track motor power once mechanical setup is verified.
+MAX_DRIVE_PWM: 120                  # Range: 0..255
+LIMP_HOME_PWM_SCALE: 0.60           # Max drive speed multiplier in STAGE_2_TURRET_CUT
+DRIVE_ACCEL_PWM_PER_SEC: 400        # Max PWM increase per second (smooth ramp, protects gearmotors/BTS7960)
+DRIVE_DECEL_PWM_PER_SEC: 700        # Deceleration / braking ramp per second
+STEERING_MIX_WEIGHT: 1.0            # How strongly steering channel affects differential track speeds
+
+[TURRET_STEPPERS]
+# Bench-Test placeholders: NEMA 17 via Step/Dir drivers.
+# Final build: Azimuth -> JMC NEMA 23 Integrated Servo-Stepper; Elevation -> NEMA 17.
+AZIMUTH_MAX_SPEED_SPS: 800          # Steps per second
+AZIMUTH_ACCEL_SPS2: 1600            # Steps per second^2
+ELEV_MAX_SPEED_SPS: 500             # Steps per second
+ELEV_ACCEL_SPS2: 1000               # Steps per second^2
+TURRET_STICK_DEADBAND_US: 30
+TURRET_ENABLE_ACTIVE_LOW: true      # Most Step/Dir drivers enable on LOW; verify driver jumper/datasheet
+ELEV_SOFT_LIMIT_MIN_STEPS: -2000    # Tune to mechanical elevation limits
+ELEV_SOFT_LIMIT_MAX_STEPS: 2000     # Tune to mechanical elevation limits
+
+[POWER_MONITORING_24V]
+VBAT_DIVIDER_RATIO: 11.0            # 100k + 10k divider: 24V -> ~2.18V at ESP32-S3 ADC
+VBAT_CALIBRATION_OFFSET_V: 0.00     # Fine-tune after measuring real bus voltage with multimeter
+VBAT_SAMPLE_INTERVAL_MS: 20
+VBAT_FILTER_ALPHA: 0.15             # Exponential smoothing factor (0.05 = heavy filter, 0.5 = fast)
+VBAT_HYSTERESIS_V: 0.40             # Recovery buffer to prevent stage chattering under load
+
+# 4-Stage Graceful Degradation Thresholds (LiFePO4 8S / 24V Bus)
+VBAT_STAGE0_NORMAL_V: 23.2          # >= 23.2V: Full operation
+VBAT_STAGE1_PERIPHERY_CUT_V: 23.2   # <  23.2V: Cut non-essential auxiliaries / telemetry extras
+VBAT_STAGE2_TURRET_CUT_V: 22.4      # <  22.4V: Disable turret steppers, drive limp-home only
+VBAT_STAGE3_CRITICAL_SHUT_V: 21.6   # <  21.6V: Cut track drive (EN LOW, PWM 0), keep status/telemetry
+
+BENCH_TEST_IGNORE_LOW_VBAT: false   # Set true ONLY for USB/unpowered bench checks when intentional
+
+[TELEMETRY]
+SERIAL_TELEMETRY_INTERVAL_MS: 250   # 4 Hz USB Serial status output
+TELEMETRY_PREFERRED_LINK: FLYSKY_IBUS # Options: FLYSKY_IBUS | ESP32_BLE_FALLBACK
+FLYSKY_TELEMETRY_INTERVAL_MS: 200
+BLE_TELEMETRY_ENABLED_FALLBACK: true

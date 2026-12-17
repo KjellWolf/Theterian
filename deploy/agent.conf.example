@@ -1,0 +1,10 @@
+# HTTPS origins only, without paths, credentials, query strings, or fragments.
+server_address=https://agent.example.org:44323
+enrollment_address=https://enroll.example.org:44322
+server_ca_file=/etc/thetherian/server-ca.pem
+identity_file=/var/lib/thetherian/identity.json
+# Optional owner-only token file, used only when the identity does not exist.
+# enrollment_token_file=/etc/thetherian/enrollment-token
+# Optional, independently configured HTTPS origin for authenticated upgrades.
+# upgrade_address=https://downloads.example.org:443
+tags=

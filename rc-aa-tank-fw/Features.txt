@@ -1,0 +1,51 @@
+# FEATURE SPECIFICATION (PHASE 1 - CORE MOTION & SAFETY): "OPTO-GEPARD" (ESP32-S3)
+# Role for Coding Agent: Act as an embedded systems engineer specializing in C++ / FreeRTOS on ESP32-S3.
+# Use `Pinout.txt` for all hardware pins and `Parameters.txt` for all tunable thresholds/limits.
+# Scope Note: Focus strictly on Drive, Turret, Failsafe, 24V Power Degradation, and Telemetry.
+# Do NOT implement IR combat / hit simulation in this phase (reserve clean hooks/placeholders only if needed).
+
+## 1. ARCHITECTURE & NON-BLOCKING DESIGN
+- Target: ESP32-S3-DevKitC-1 (N16R8), PlatformIO / Arduino framework.
+- Non-blocking runtime: NO `delay()` calls in active control loops; use `millis()` / `micros()` and/or FreeRTOS tasks.
+- Clean modular file structure:
+  - `config.h` (maps `Pinout.txt` and `Parameters.txt` cleanly into compile-time/runtime constants)
+  - `ibus_input.h/.cpp` (FlySky i-BUS parser + signal loss / failsafe watchdog)
+  - `power_monitor.h/.cpp` (24V ADC sampling, filtering, hysteresis, 4-stage degradation state machine)
+  - `drive_control.h/.cpp` (skid-steering differential mixer, slew-rate ramping, 2x BTS7960 control)
+  - `turret_control.h/.cpp` (dual-axis velocity/position stepper control via FastAccelStepper or AccelStepper)
+  - `telemetry.h/.cpp` (USB Serial + FlySky i-BUS telemetry attempt + ESP32 BLE fallback)
+  - `main.cpp` (top-level safety arbitration and task scheduling)
+
+## 2. CORE FEATURES
+
+### A. FlySky i-BUS Input, Arming & Failsafe
+- Parse FlySky i-BUS frames on `IBUS_RX_PIN` (`IBUS_BAUD_RATE`).
+- Map stick channels (Throttle, Steering, Azimuth, Elevation) around 1500 us with deadband from `Parameters.txt`.
+- **Failsafe (`IBUS_FAILSAFE_TIMEOUT_MS`):** On timeout or invalid stream:
+  - Immediately set left/right drive PWM to 0 and disable both BTS7960 bridges (`LEFT_EN_PIN`, `RIGHT_EN_PIN` LOW).
+  - Immediately stop/disable turret stepper motion.
+  - Enter `FAILSAFE` state until valid i-BUS frames return and safety/arm conditions are re-evaluated.
+- **Arming Switch (CH5):** Keep drive and turret locked (`DISARMED`) until CH5 is in the armed position and power state permits motion.
+
+### B. 24V Power Monitoring & 4-Stage Graceful Degradation
+- Read `VBAT_ADC_PIN` with `analogReadMilliVolts()`, apply smoothing filter (`VBAT_FILTER_ALPHA`), convert via `VBAT_DIVIDER_RATIO` + `VBAT_CALIBRATION_OFFSET_V`, and apply `VBAT_HYSTERESIS_V` between stages.
+- Implement the 4 stages defined in `Parameters.txt`:
+  - `STAGE_0_NORMAL`: Drive & Turret active.
+  - `STAGE_1_PERIPHERY_CUT`: Disable auxiliary/peripheral loads; Drive & Turret remain active.
+  - `STAGE_2_TURRET_CUT`: Disable turret stepper drivers and stop turret motion; keep Drive active capped by `LIMP_HOME_PWM_SCALE`.
+  - `STAGE_3_CRITICAL_SHUTDOWN`: Cut track drive (`EN` LOW, `PWM` = 0); keep MCU alive for status LED/buzzer/telemetry.
+- Respect `BENCH_TEST_IGNORE_LOW_VBAT` cleanly so bench tests do not get stuck if 24V bus is not connected.
+
+### C. Skid-Steering Drive Control (2x BTS7960)
+- Compute differential left/right motor commands from Throttle and Steering with `STEERING_MIX_WEIGHT`.
+- Enforce `MAX_DRIVE_PWM` (defaulting to safe bench-test limit for 12V test loads) and `DRIVE_ACCEL_PWM_PER_SEC` / `DRIVE_DECEL_PWM_PER_SEC` ramps.
+- Drive `RPWM` and `LPWM` exclusively (never both high at once) and control `EN` pins reliably.
+
+### D. Dual-Axis Turret Control (Azimuth & Elevation)
+- Control Azimuth and Elevation steppers non-blockingly using velocity proportional to stick input (respecting deadband, max speed, acceleration, and elevation soft limits).
+- Hold or disable turret cleanly when disarmed, in `FAILSAFE`, or in `STAGE_2_TURRET_CUT`+.
+
+### E. Telemetry (FlySky Preferred, ESP32 BLE Fallback)
+- Always output structured telemetry over USB Serial at `SERIAL_TELEMETRY_INTERVAL_MS` (`State`, `Vbat`, `PowerStage`, `Armed`, `LeftPWM`, `RightPWM`, `Azimuth`, `Elevation`).
+- Attempt **FlySky i-BUS telemetry** first (`FLYSKY_IBUS`) to send key status/voltage data back to the receiver/transmitter where supported by the FS-iA6B/FS-i6X setup.
+- Implement **ESP32-S3 BLE telemetry** (`ESP32_BLE_FALLBACK`) so if FlySky telemetry display/protocol proves limited or unpractical on the transmitter, live telemetry can be read over Bluetooth Low Energy without changing the core control loop.

@@ -1,0 +1,19 @@
+apiVersion: thetherian/v1
+kind: Module
+name: service-state
+description: Setzt den Zustand eines systemd-Dienstes.
+params:
+  - name: service
+    default: sshd
+    description: Name des Dienstes.
+  - name: state
+    default: started
+    description: Zielzustand (started, stopped, restarted oder reloaded).
+variants:
+  generic:
+    steps:
+      - name: Dienstzustand setzen
+        module: systemd
+        with:
+          name: "{{ service }}"
+          state: "{{ state }}"
