@@ -466,6 +466,7 @@ messages:
   agents.status_pending: "Pending"
   agents.status_online: "Online"
   agents.status_rejected: "Rejected"
+  agents.status_revoked: "Revoked"
   agents.status_offline: "Offline"
   agents.no_description: "No description"
   agents.members_count: "{count} agents"

@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"crypto/tls"
+	"database/sql"
 	"errors"
 	"log/slog"
 	"net"
@@ -35,13 +36,48 @@ func main() {
 		os.Exit(1)
 	}
 
-	database, err := db.Open(settings.DBPath)
+	var database *sql.DB
+	if settings.DatabaseType == "postgres" {
+		if os.Getenv("DATABASE_TYPE") == "" {
+			for _, path := range []string{settings.DBPath, settings.LegacyDBPath} {
+				if path == "" {
+					continue
+				}
+				if _, statErr := os.Stat(path); statErr == nil {
+					logger.Error("existing SQLite database detected; set DATABASE_TYPE=sqlite to keep using it or explicitly select postgres", "path", path)
+					os.Exit(1)
+				} else if !errors.Is(statErr, os.ErrNotExist) {
+					logger.Error("check existing SQLite database", "error", statErr)
+					os.Exit(1)
+				}
+			}
+		}
+		database, err = db.OpenPostgres(db.PostgresConfig{
+			Host: settings.PostgresHost, Port: settings.PostgresPort, Database: settings.PostgresDatabase,
+			User: settings.PostgresUser, Password: settings.PostgresPassword,
+			SSLMode: settings.PostgresSSLMode, SSLRoot: settings.PostgresSSLRoot,
+		})
+	} else {
+		if err := db.CheckLegacyLocation(settings.DBPath, settings.LegacyDBPath); err != nil {
+			logger.Error("check database location", "error", err)
+			os.Exit(1)
+		}
+		database, err = db.Open(settings.DBPath)
+	}
 	if err != nil {
 		logger.Error("open database", "error", err)
 		os.Exit(1)
 	}
 	defer database.Close()
-	if err := db.Migrate(context.Background(), database, settings.MigrationsDir); err != nil {
+	if err := initializePKI(settings, database); err != nil {
+		logger.Error("initialize agent PKI", "error", err)
+		os.Exit(1)
+	}
+	migrationsDir := settings.MigrationsDir
+	if settings.DatabaseType == "postgres" {
+		migrationsDir = filepath.Join(migrationsDir, "postgres")
+	}
+	if err := db.Migrate(context.Background(), database, migrationsDir); err != nil {
 		logger.Error("run migrations", "error", err)
 		os.Exit(1)
 	}
@@ -83,7 +119,7 @@ func main() {
 	}
 	admin := http.NewServeMux()
 	admin.Handle("GET /", ui.Handler(database))
-	handler := api.New(database, settings.AgentBinaryPath, settings.ServerAddress, filepath.Join(filepath.Dir(settings.DBPath), "audit"))
+	handler := api.New(database, settings.AgentBinaryPath, settings.ServerAddress, settings.AuditDir)
 	handler.Register(admin)
 	security, err := api.NewAgentSecurity(handler, ca)
 	if err != nil {

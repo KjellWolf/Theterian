@@ -277,7 +277,7 @@ input:focus, select:focus, .playbook-form textarea:focus { outline: none; border
 .setting-actions { border-top: 0; justify-items: start; }
 .status-indicator { display: inline-block; width: 11px; height: 11px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 10px currentColor; }
 .status-indicator.pending { color: var(--warn); background: var(--warn); }
-.status-indicator.offline, .status-indicator.rejected { color: var(--danger); background: var(--danger); }
+.status-indicator.offline, .status-indicator.rejected, .status-indicator.revoked { color: var(--danger); background: var(--danger); }
 .status-indicator.approved, .status-indicator.active { color: var(--accent); background: var(--accent); }
 .agent-groups { margin-top: 6px; color: var(--muted); font-size: 13px; }
 .agent-tags { margin-top: 6px; color: var(--muted); font-size: 13px; }

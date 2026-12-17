@@ -3,7 +3,7 @@ RELEASE_VERSION ?= 1.0.0
 .PHONY: dev test vet build e2e restore-check release-check release-artifacts docker-up docker-down db-migrate
 
 dev:
-	go run ./cmd/server
+	DATABASE_TYPE=sqlite go run ./cmd/server
 
 test:
 	TMPDIR=$(CURDIR)/tmp go test ./cmd/... ./internal/...
@@ -31,7 +31,7 @@ restore-check:
 	TMPDIR=$(CURDIR)/tmp go test ./internal/db -run TestSQLiteBackupRestoreAndMigrations
 
 docker-up:
-	docker compose up --build
+	docker compose up -d
 
 docker-down:
 	docker compose down

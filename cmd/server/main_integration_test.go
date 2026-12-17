@@ -130,7 +130,7 @@ func TestServerRequiresAgentPKIAndClosesOnListenFailure(t *testing.T) {
 			webAddress := web.Addr().String()
 			web.Close()
 			command := exec.Command(os.Args[0], "-test.run=^TestServerProcessHelper$")
-			command.Env = append(os.Environ(), "THETHERIAN_SERVER_TEST_PROCESS=1", "DB_PATH="+filepath.Join(dir, "db"), "PKI_DIR="+pkiDir, "MIGRATIONS_DIR="+migrations, "WEB_TLS_DIR="+filepath.Join(dir, "webtls"), "WEB_TLS_NAMES=localhost,127.0.0.1", "BROWSER_ORIGIN=https://127.0.0.1", "BROWSER_ORIGINS=", "WEB_PROXY_HTTP_ADDR=", "WEB_HTTPS_ADDR="+webAddress, "AGENT_DEPLOY_ADDR="+occupied.Addr().String(), "AGENT_CONNECTION_ADDR=127.0.0.1:0")
+			command.Env = append(os.Environ(), "THETHERIAN_SERVER_TEST_PROCESS=1", "DATABASE_TYPE=sqlite", "DB_PATH="+filepath.Join(dir, "db"), "PKI_DIR="+pkiDir, "MIGRATIONS_DIR="+migrations, "WEB_TLS_DIR="+filepath.Join(dir, "webtls"), "WEB_TLS_NAMES=localhost,127.0.0.1", "BROWSER_ORIGIN=https://127.0.0.1", "BROWSER_ORIGINS=", "WEB_PROXY_HTTP_ADDR=", "WEB_HTTPS_ADDR="+webAddress, "AGENT_DEPLOY_ADDR="+occupied.Addr().String(), "AGENT_CONNECTION_ADDR=127.0.0.1:0")
 			output, err := command.CombinedOutput()
 			if err == nil {
 				t.Fatalf("server unexpectedly started: %s", output)
@@ -201,6 +201,7 @@ func startServerWithProxy(t *testing.T, proxyOrigin string) serverFixture {
 	command := exec.Command(os.Args[0], "-test.run=^TestServerProcessHelper$")
 	command.Env = append(os.Environ(),
 		"THETHERIAN_SERVER_TEST_PROCESS=1",
+		"DATABASE_TYPE=sqlite",
 		"DB_PATH="+filepath.Join(dir, "server.db"),
 		"PKI_DIR="+filepath.Join(dir, "pki"),
 		"MIGRATIONS_DIR="+migrations,

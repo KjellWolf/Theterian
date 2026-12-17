@@ -30,12 +30,60 @@ import (
 
 	"thetherian/deploy"
 	"thetherian/internal/pki"
+	"thetherian/internal/testdb"
 )
 
 type securityFixture struct {
 	handler  *Handler
 	security *AgentSecurity
 	ca       *pki.Authority
+}
+
+func TestPostgresConcurrentTaskClaim(t *testing.T) {
+	if os.Getenv("TEST_POSTGRES") == "" {
+		t.Skip("requires PostgreSQL")
+	}
+	handler, _ := openLibraryHandler(t)
+	for _, statement := range []string{
+		`INSERT INTO agents (id,display_name,hostname,primary_ip,agent_version,certificate_subject,certificate_fingerprint,status) VALUES ('agent','agent','agent','','','','fp','approved')`,
+		`INSERT INTO plays (id,name,source_type,content_yaml,content_sha256) VALUES ('play','play','local','test','hash')`,
+		`INSERT INTO tasks (id,play_id,status,target_type,target_id,created_by) VALUES ('task','play','queued','agent','agent','admin')`,
+		`INSERT INTO task_runs (id,task_id,agent_id,status) VALUES ('run','task','agent','assigned')`,
+		`INSERT INTO agent_operations (id,agent_id,kind,task_run_id,status,sequence_no) VALUES ('operation','agent','task','run','queued',1)`,
+	} {
+		if _, err := handler.db.Exec(statement); err != nil {
+			t.Fatal(err)
+		}
+	}
+	const workers = 12
+	start := make(chan struct{})
+	claims := make(chan bool, workers)
+	var wait sync.WaitGroup
+	for i := 0; i < workers; i++ {
+		wait.Add(1)
+		go func() {
+			defer wait.Done()
+			<-start
+			claims <- handler.claimTask("agent") != nil
+		}()
+	}
+	close(start)
+	wait.Wait()
+	close(claims)
+	count := 0
+	for claimed := range claims {
+		if claimed {
+			count++
+		}
+	}
+	if count != 1 {
+		t.Fatalf("got %d successful claims, want 1", count)
+	}
+	response := httptest.NewRecorder()
+	handler.listTasks(response, httptest.NewRequest(http.MethodGet, "/api/tasks", nil))
+	if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), `"task"`) {
+		t.Fatalf("list tasks: %d %s", response.Code, response.Body.String())
+	}
 }
 
 func newSecurityFixture(t *testing.T) securityFixture {
@@ -46,6 +94,7 @@ func newSecurityFixture(t *testing.T) securityFixture {
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	security, err := NewAgentSecurity(handler, ca)
 	if err != nil {
 		t.Fatal(err)
@@ -403,15 +452,13 @@ func TestEnrollmentRollbackApprovalAndRenewal(t *testing.T) {
 	csr, key := testCSR(t)
 	body, _ := json.Marshal(enrollmentInput{CSR: csr, Hostname: "host", PrimaryIP: "127.0.0.1", AgentVersion: "1", OSFamily: "debian", Tags: []string{"test"}})
 	token := createTestToken(t, fixture.security)
-	if _, err := fixture.handler.db.Exec(`CREATE TRIGGER fail_agent_insert BEFORE INSERT ON agents BEGIN SELECT RAISE(ABORT, 'test failure'); END`); err != nil {
-		t.Fatal(err)
-	}
+	testdb.RejectWrites(t, fixture.handler.db,
+		`CREATE TRIGGER fail_agent_insert BEFORE INSERT ON agents BEGIN SELECT RAISE(ABORT, 'test failure'); END`,
+		`CREATE TRIGGER fail_agent_insert BEFORE INSERT ON agents FOR EACH ROW EXECUTE FUNCTION test_reject_write()`)
 	if code, _ := postTest(t, server.Client(), server.URL+"/api/enrollment", body, token); code != http.StatusInternalServerError {
 		t.Fatalf("injected failure: %d", code)
 	}
-	if _, err := fixture.handler.db.Exec(`DROP TRIGGER fail_agent_insert`); err != nil {
-		t.Fatal(err)
-	}
+	testdb.DropTrigger(t, fixture.handler.db, "fail_agent_insert", "agents")
 	code, data := postTest(t, server.Client(), server.URL+"/api/enrollment", body, token)
 	if code != http.StatusCreated {
 		t.Fatalf("rollback did not restore token: %d %s", code, data)
@@ -548,9 +595,9 @@ func TestAdminRejectAndDeleteRevokeCertificates(t *testing.T) {
 func TestRejectRollsBackWhenRevocationFails(t *testing.T) {
 	fixture := newSecurityFixture(t)
 	issueTestClient(t, fixture, "pending", "pending", time.Hour, true)
-	if _, err := fixture.handler.db.Exec(`CREATE TRIGGER fail_revocation BEFORE UPDATE OF revoked_at ON agent_certificates BEGIN SELECT RAISE(ABORT, 'failure'); END`); err != nil {
-		t.Fatal(err)
-	}
+	testdb.RejectWrites(t, fixture.handler.db,
+		`CREATE TRIGGER fail_revocation BEFORE UPDATE OF revoked_at ON agent_certificates BEGIN SELECT RAISE(ABORT, 'failure'); END`,
+		`CREATE TRIGGER fail_revocation BEFORE UPDATE OF revoked_at ON agent_certificates FOR EACH ROW EXECUTE FUNCTION test_reject_write()`)
 	admin := http.NewServeMux()
 	fixture.handler.Register(admin)
 	if response := serve(admin, http.MethodPost, "/api/agents/pending/reject", nil); response.Code != http.StatusInternalServerError {
@@ -762,9 +809,35 @@ func TestAgentInstallLinkIsHashedBoundAndRevocable(t *testing.T) {
 	if response.StatusCode != http.StatusOK || response.Header.Get("Cache-Control") != "no-store" || !strings.Contains(string(body), "sha256sum -c") {
 		t.Fatalf("install download: %d headers=%v body=%s", response.StatusCode, response.Header, body)
 	}
+	if _, err := fixture.handler.db.Exec(`INSERT INTO agents (id, display_name, hostname, primary_ip, agent_version, certificate_subject, certificate_fingerprint, status) VALUES ('revocable-agent', 'Revocable agent', 'revocable-host', '', '', 'revocable-agent', 'revocable-fingerprint', 'approved')`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := fixture.handler.db.Exec(`UPDATE agent_installs SET agent_id = 'revocable-agent', enrolled_at = unixepoch() WHERE public_id = ?`, result.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := fixture.handler.db.Exec(`INSERT INTO agent_certificates (fingerprint, agent_id, expires_at) VALUES ('revocable-fingerprint', 'revocable-agent', unixepoch() + 3600)`); err != nil {
+		t.Fatal(err)
+	}
 	revoked := serve(admin, http.MethodPost, "/api/admin/agent-installs/"+result.ID+"/revoke", nil)
 	if revoked.Code != http.StatusOK {
 		t.Fatalf("revoke install: %d %s", revoked.Code, revoked.Body.String())
+	}
+	var installStatus string
+	if err := fixture.handler.db.QueryRow(`SELECT status FROM agent_installs WHERE public_id = ?`, result.ID).Scan(&installStatus); err != nil || installStatus != "revoked" {
+		t.Fatalf("install link was not revoked: status=%q err=%v", installStatus, err)
+	}
+	var revokedAt sql.NullInt64
+	if err := fixture.handler.db.QueryRow(`SELECT revoked_at FROM agent_certificates WHERE fingerprint = 'revocable-fingerprint'`).Scan(&revokedAt); err != nil || !revokedAt.Valid {
+		t.Fatalf("agent certificate was not revoked: revoked_at=%v err=%v", revokedAt, err)
+	}
+	agentsResponse := httptest.NewRecorder()
+	fixture.handler.listAgents(agentsResponse, httptest.NewRequest(http.MethodGet, "/api/agents", nil))
+	var agents []agent
+	if err := json.Unmarshal(agentsResponse.Body.Bytes(), &agents); err != nil {
+		t.Fatal(err)
+	}
+	if len(agents) != 1 || agents[0].Status != "revoked" {
+		t.Fatalf("revoked agent status not reflected in agent list: %+v", agents)
 	}
 	response, err = enrollment.Client().Get(enrollment.URL + "/installscript-" + result.Secret + ".sh")
 	if err != nil {
@@ -780,6 +853,86 @@ func TestAgentInstallLinkIsHashedBoundAndRevocable(t *testing.T) {
 	}
 	if !usedAt.Valid {
 		t.Fatal("revocation did not invalidate enrollment token")
+	}
+}
+
+func TestRevokedAgentsAreNotTaskTargets(t *testing.T) {
+	fixture := newSecurityFixture(t)
+	for _, agent := range []struct {
+		id     string
+		status string
+	}{
+		{id: "approved-agent", status: "approved"},
+		{id: "revoked-agent", status: "approved"},
+	} {
+		if _, err := fixture.handler.db.Exec(`INSERT INTO agents (id, display_name, hostname, primary_ip, agent_version, certificate_subject, certificate_fingerprint, status) VALUES (?, ?, ?, '', '', ?, ?, ?)`, agent.id, agent.id, agent.id, agent.id, agent.id+"-fingerprint", agent.status); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := fixture.handler.db.Exec(`INSERT INTO agent_certificates (fingerprint, agent_id, expires_at, revoked_at) VALUES ('revoked-agent-fingerprint', 'revoked-agent', unixepoch() + 3600, unixepoch())`); err != nil {
+		t.Fatal(err)
+	}
+	if fixture.handler.targetExists(context.Background(), "agent", "revoked-agent") {
+		t.Fatal("revoked agent must not be a task target")
+	}
+	if !fixture.handler.targetExists(context.Background(), "agent", "approved-agent") {
+		t.Fatal("approved agent should remain a task target")
+	}
+	upgradeResponse := httptest.NewRecorder()
+	fixture.handler.createUpgrade(upgradeResponse, httptest.NewRequest(http.MethodPost, "/api/upgrades", nil))
+	if upgradeResponse.Code != http.StatusCreated {
+		t.Fatalf("create upgrade: %d %s", upgradeResponse.Code, upgradeResponse.Body.String())
+	}
+	var upgrade struct {
+		ID    string `json:"id"`
+		Total int    `json:"total"`
+	}
+	if err := json.Unmarshal(upgradeResponse.Body.Bytes(), &upgrade); err != nil {
+		t.Fatal(err)
+	}
+	if upgrade.Total != 1 {
+		t.Fatalf("upgrade should target only the approved agent: total=%d", upgrade.Total)
+	}
+	var upgradeAgentID string
+	if err := fixture.handler.db.QueryRow(`SELECT agent_id FROM upgrade_agents WHERE upgrade_id = ?`, upgrade.ID).Scan(&upgradeAgentID); err != nil || upgradeAgentID != "approved-agent" {
+		t.Fatalf("revoked agent entered upgrade: agent=%q err=%v", upgradeAgentID, err)
+	}
+}
+
+func TestCreateTaskRunsSkipsRevokedGroupMembers(t *testing.T) {
+	fixture := newSecurityFixture(t)
+	for _, statement := range []string{
+		`INSERT INTO groups (id, name) VALUES ('test-group', 'Test group')`,
+		`INSERT INTO agents (id, display_name, hostname, primary_ip, agent_version, certificate_subject, certificate_fingerprint, status) VALUES ('approved-agent', 'Approved', 'approved-host', '', '', 'approved-agent', 'approved-fingerprint', 'approved')`,
+		`INSERT INTO agents (id, display_name, hostname, primary_ip, agent_version, certificate_subject, certificate_fingerprint, status) VALUES ('revoked-agent', 'Revoked', 'revoked-host', '', '', 'revoked-agent', 'revoked-fingerprint', 'approved')`,
+		`INSERT INTO agent_certificates (fingerprint, agent_id, expires_at, revoked_at) VALUES ('revoked-fingerprint', 'revoked-agent', unixepoch() + 3600, unixepoch())`,
+		`INSERT INTO agent_groups (agent_id, group_id) VALUES ('approved-agent', 'test-group')`,
+		`INSERT INTO agent_groups (agent_id, group_id) VALUES ('revoked-agent', 'test-group')`,
+		`INSERT INTO plays (id, name, source_type, content_yaml, content_sha256) VALUES ('test-play', 'test-play', 'local', '', '')`,
+		`INSERT INTO tasks (id, play_id, status, target_type, target_id, created_by) VALUES ('test-task', 'test-play', 'queued', 'group', 'test-group', 'test')`,
+	} {
+		if _, err := fixture.handler.db.Exec(statement); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tx, err := fixture.handler.db.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := fixture.handler.createTaskRuns(tx, "test-task", "group", "test-group", nil); err != nil {
+		_ = tx.Rollback()
+		t.Fatal(err)
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	var count int
+	var agentID string
+	if err := fixture.handler.db.QueryRow(`SELECT COUNT(*), MIN(agent_id) FROM task_runs WHERE task_id = 'test-task'`).Scan(&count, &agentID); err != nil {
+		t.Fatal(err)
+	}
+	if count != 1 || agentID != "approved-agent" {
+		t.Fatalf("group task should include only the approved agent: count=%d agent=%q", count, agentID)
 	}
 }
 

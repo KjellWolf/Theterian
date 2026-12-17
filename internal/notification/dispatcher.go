@@ -68,18 +68,18 @@ func (dispatcher *Dispatcher) Stop() {
 
 func (dispatcher *Dispatcher) ProcessOnce(ctx context.Context) {
 	_, _ = dispatcher.db.ExecContext(ctx, `UPDATE notification_deliveries SET status = 'pending', lease_until = NULL WHERE status = 'sending' AND (lease_until IS NULL OR lease_until < unixepoch())`)
-	var deliveryID, eventID, channelID, kind, configJSON, payloadJSON string
+	var eventID, channelID, kind, configJSON, payloadJSON string
 	var attempts int
 	tx, err := dispatcher.db.BeginTx(ctx, nil)
 	if err != nil {
 		return
 	}
-	row := tx.QueryRowContext(ctx, `SELECT hex(d.event_id || d.channel_id), d.event_id, d.channel_id, c.kind, c.config_json, e.payload_json, d.attempts
+	row := tx.QueryRowContext(ctx, `SELECT d.event_id, d.channel_id, c.kind, c.config_json, e.payload_json, d.attempts
 		FROM notification_deliveries d JOIN notification_channels c ON c.id = d.channel_id
 		JOIN notification_events e ON e.id = d.event_id
 		WHERE d.status = 'pending' AND d.next_attempt_at <= unixepoch() AND c.enabled = 1
 		ORDER BY d.next_attempt_at, e.occurred_at LIMIT 1`)
-	err = row.Scan(&deliveryID, &eventID, &channelID, &kind, &configJSON, &payloadJSON, &attempts)
+	err = row.Scan(&eventID, &channelID, &kind, &configJSON, &payloadJSON, &attempts)
 	if errors.Is(err, sql.ErrNoRows) {
 		_ = tx.Rollback()
 		return
@@ -88,7 +88,15 @@ func (dispatcher *Dispatcher) ProcessOnce(ctx context.Context) {
 		_ = tx.Rollback()
 		return
 	}
-	_, err = tx.ExecContext(ctx, `UPDATE notification_deliveries SET status = 'sending', attempts = attempts + 1, lease_until = unixepoch() + ? WHERE event_id = ? AND channel_id = ? AND status = 'pending'`, int(leaseTime.Seconds()), eventID, channelID)
+	result, err := tx.ExecContext(ctx, `UPDATE notification_deliveries SET status = 'sending', attempts = attempts + 1, lease_until = unixepoch() + ? WHERE event_id = ? AND channel_id = ? AND status = 'pending'`, int(leaseTime.Seconds()), eventID, channelID)
+	if err == nil {
+		var changed int64
+		changed, err = result.RowsAffected()
+		if err == nil && changed != 1 {
+			_ = tx.Rollback()
+			return
+		}
+	}
 	if err == nil {
 		err = tx.Commit()
 	} else {
@@ -110,7 +118,6 @@ func (dispatcher *Dispatcher) ProcessOnce(ctx context.Context) {
 	}
 	next := time.Now().Add(time.Duration(attempts*attempts) * time.Minute).Unix()
 	_, _ = dispatcher.db.ExecContext(ctx, `UPDATE notification_deliveries SET status = ?, next_attempt_at = ?, lease_until = NULL, last_error = ? WHERE event_id = ? AND channel_id = ?`, status, next, safeError(err), eventID, channelID)
-	_ = deliveryID
 }
 
 func (dispatcher *Dispatcher) loadSecrets(ctx context.Context, channelID string) map[string]string {

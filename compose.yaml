@@ -1,33 +1,79 @@
 services:
   thetherian:
-    build: .
-    pull_policy: build
+    image: ${THETHERIAN_IMAGE:-ghcr.io/kjellwolf/theterian:latest}
     container_name: thetherian
     restart: unless-stopped
     env_file:
       - path: .env
         required: false
     environment:
-      DB_PATH: /data/thetherian.db
+      DB_PATH: /data/sqlite/thetherian.db
+      LEGACY_DB_PATH: /data/thetherian.db
       MIGRATIONS_DIR: /app/migrations
       PKI_DIR: /data/pki
+      WEB_TLS_DIR: /data/webtls
+      AUDIT_DIR: /data/audit
+      AUTO_INIT_PKI: "true"
       WEB_HTTPS_ADDR: :443
       AGENT_DEPLOY_ADDR: :44322
       AGENT_CONNECTION_ADDR: :44323
       TZ: ${TZ:-Europe/Berlin}
     ports:
       - "${WEB_BIND_ADDRESS:-0.0.0.0}:${WEB_HOST_PORT:-443}:443"
-      - "44322:44322"
-      - "44323:44323"
+      - "${AGENT_DEPLOY_HOST_PORT:-44322}:44322"
+      - "${AGENT_CONNECTION_HOST_PORT:-44323}:44323"
     volumes:
       - thetherian-data:/data
+      - ./data/sqlite:/data/sqlite
       - ./audit:/data/audit
-      - ./migrations:/app/migrations:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+      init-storage:
+        condition: service_completed_successfully
     healthcheck:
       test: ["CMD-SHELL", "nc -z 127.0.0.1 443 && nc -z 127.0.0.1 44322 && nc -z 127.0.0.1 44323"]
       interval: 30s
       timeout: 5s
       retries: 3
 
+  init-storage:
+    image: ${THETHERIAN_IMAGE:-ghcr.io/kjellwolf/theterian:latest}
+    user: "0:0"
+    network_mode: none
+    entrypoint:
+      - /bin/sh
+      - -ec
+      - |
+        for dir in /audit /sqlite; do
+          if [ "$$(stat -c %u "$$dir")" = 0 ] && [ -z "$$(ls -A "$$dir")" ]; then
+            chown 100:101 "$$dir"
+          fi
+          if ! su -s /bin/sh thetherian -c "test -w $$dir"; then
+            echo "Directory $$dir must be writable by UID 100 (GID 101)" >&2
+            exit 1
+          fi
+        done
+    volumes:
+      - ./audit:/audit
+      - ./data/sqlite:/sqlite
+    restart: "no"
+
+  postgres:
+    image: postgres:18
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-thetherian}
+      POSTGRES_USER: ${POSTGRES_USER:-thetherian}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set a strong POSTGRES_PASSWORD in .env}
+    volumes:
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
 volumes:
   thetherian-data:
+  postgres-data:

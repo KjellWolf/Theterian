@@ -263,7 +263,7 @@ func (h *Handler) targetExists(ctx context.Context, targetType, targetID string)
 	var count int
 	query := `SELECT COUNT(*) FROM groups WHERE id = ?`
 	if targetType == "agent" {
-		query = `SELECT COUNT(*) FROM agents WHERE id = ?`
+		query = `SELECT COUNT(*) FROM agents a WHERE a.id = ? AND a.status IN ('approved', 'active', 'offline') AND NOT EXISTS (SELECT 1 FROM agent_certificates c WHERE c.agent_id = a.id AND c.fingerprint = a.certificate_fingerprint AND c.revoked_at IS NOT NULL)`
 	}
 	if err := h.db.QueryRowContext(ctx, query, targetID).Scan(&count); err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return false

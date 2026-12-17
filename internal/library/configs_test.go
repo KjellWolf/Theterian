@@ -3,6 +3,8 @@ package library
 import (
 	"context"
 	"errors"
+	"fmt"
+	"os"
 	"strings"
 	"sync"
 	"testing"
@@ -150,6 +152,38 @@ func TestConfigReferenceValidation(t *testing.T) {
 	}
 }
 
+func TestPostgresConcurrentDistinctConfigVersions(t *testing.T) {
+	if os.Getenv("TEST_POSTGRES") == "" {
+		t.Skip("requires PostgreSQL")
+	}
+	store := openStore(t)
+	if _, _, err := store.CreateConfigVersion(context.Background(), "parallel", "initial"); err != nil {
+		t.Fatal(err)
+	}
+	const workers = 12
+	var wait sync.WaitGroup
+	errs := make(chan error, workers)
+	for i := 0; i < workers; i++ {
+		wait.Add(1)
+		go func(i int) {
+			defer wait.Done()
+			_, _, err := store.CreateConfigVersion(context.Background(), "parallel", fmt.Sprintf("content-%d", i))
+			errs <- err
+		}(i)
+	}
+	wait.Wait()
+	close(errs)
+	for err := range errs {
+		if err != nil {
+			t.Error(err)
+		}
+	}
+	var versions int
+	if err := store.db.QueryRow(`SELECT COUNT(*) FROM library_config_versions`).Scan(&versions); err != nil || versions != workers+1 {
+		t.Fatalf("versions=%d, err=%v", versions, err)
+	}
+}
+
 func TestConcurrentConfigVersionCreation(t *testing.T) {
 	store := openStore(t)
 	var wait sync.WaitGroup
@@ -162,6 +196,7 @@ func TestConcurrentConfigVersionCreation(t *testing.T) {
 			if err == nil && config.Version != 1 {
 				err = errors.New("unexpected version")
 			}
+
 			if err != nil {
 				errorsFound <- err
 			}

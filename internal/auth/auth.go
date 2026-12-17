@@ -241,9 +241,9 @@ func (auth *Auth) limit(ctx context.Context, action string, maximum int) error {
 	var attempts int
 	err := auth.db.QueryRowContext(ctx, `INSERT INTO auth_rate_limits (action, window_start, attempts) VALUES (?, ?, 1)
 		ON CONFLICT(action) DO UPDATE SET
-		window_start = CASE WHEN window_start <= ? THEN excluded.window_start ELSE window_start END,
-		attempts = CASE WHEN window_start <= ? THEN 1 ELSE attempts + 1 END
-		WHERE window_start <= ? OR attempts < ? RETURNING attempts`, action, now, now-60, now-60, now-60, maximum).Scan(&attempts)
+		window_start = CASE WHEN auth_rate_limits.window_start <= ? THEN excluded.window_start ELSE auth_rate_limits.window_start END,
+		attempts = CASE WHEN auth_rate_limits.window_start <= ? THEN 1 ELSE auth_rate_limits.attempts + 1 END
+		WHERE auth_rate_limits.window_start <= ? OR auth_rate_limits.attempts < ? RETURNING attempts`, action, now, now-60, now-60, now-60, maximum).Scan(&attempts)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ErrRateLimited
 	}

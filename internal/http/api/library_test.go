@@ -2,7 +2,6 @@ package api
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -11,19 +10,12 @@ import (
 	"strings"
 	"testing"
 
-	"thetherian/internal/db"
+	"thetherian/internal/testdb"
 )
 
 func openLibraryHandler(t *testing.T) (*Handler, *http.ServeMux) {
 	t.Helper()
-	database, err := db.Open(filepath.Join(t.TempDir(), "api.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = database.Close() })
-	if err := db.Migrate(context.Background(), database, "../../../migrations"); err != nil {
-		t.Fatal(err)
-	}
+	database := testdb.Open(t, filepath.Join(t.TempDir(), "api.db"), "../../../migrations")
 	handler := &Handler{db: database}
 	mux := http.NewServeMux()
 	handler.registerLibrary(mux)

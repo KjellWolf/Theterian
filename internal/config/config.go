@@ -18,6 +18,16 @@ type Config struct {
 	AgentDeployAddr     string
 	AgentConnectionAddr string
 	DBPath              string
+	DatabaseType        string
+	PostgresHost        string
+	PostgresPort        string
+	PostgresDatabase    string
+	PostgresUser        string
+	PostgresPassword    string
+	PostgresSSLMode     string
+	PostgresSSLRoot     string
+	LegacyDBPath        string
+	AuditDir            string
 	MigrationsDir       string
 	TLSCertFile         string
 	TLSKeyFile          string
@@ -25,15 +35,24 @@ type Config struct {
 	ServerAddress       string
 	ServerName          string
 	PKIDir              string
+	AutoInitPKI         bool
 	BrowserOrigin       string
 	BrowserOrigins      []string
 	ShutdownTimeout     time.Duration
 }
 
 func Load() (Config, error) {
+	databaseType := env("DATABASE_TYPE", "postgres")
+	if databaseType != "sqlite" && databaseType != "postgres" {
+		return Config{}, fmt.Errorf("unsupported DATABASE_TYPE %q: expected sqlite or postgres", databaseType)
+	}
 	shutdownSeconds, err := envInt("SHUTDOWN_TIMEOUT_SECONDS", 10)
 	if err != nil {
 		return Config{}, err
+	}
+	autoInitPKI, err := strconv.ParseBool(env("AUTO_INIT_PKI", "false"))
+	if err != nil {
+		return Config{}, fmt.Errorf("AUTO_INIT_PKI must be true or false")
 	}
 
 	dbPath := env("DB_PATH", "/data/thetherian.db")
@@ -53,6 +72,16 @@ func Load() (Config, error) {
 		AgentDeployAddr:     env("AGENT_DEPLOY_ADDR", ":44322"),
 		AgentConnectionAddr: env("AGENT_CONNECTION_ADDR", ":44323"),
 		DBPath:              dbPath,
+		DatabaseType:        databaseType,
+		PostgresHost:        env("POSTGRES_HOST", ""),
+		PostgresPort:        env("POSTGRES_PORT", "5432"),
+		PostgresDatabase:    env("POSTGRES_DB", ""),
+		PostgresUser:        env("POSTGRES_USER", ""),
+		PostgresPassword:    env("POSTGRES_PASSWORD", ""),
+		PostgresSSLMode:     env("POSTGRES_SSLMODE", "verify-full"),
+		PostgresSSLRoot:     env("POSTGRES_SSLROOTCERT", ""),
+		LegacyDBPath:        env("LEGACY_DB_PATH", ""),
+		AuditDir:            env("AUDIT_DIR", filepath.Join(filepath.Dir(dbPath), "audit")),
 		MigrationsDir:       env("MIGRATIONS_DIR", "./migrations"),
 		TLSCertFile:         env("TLS_CERT_FILE", ""),
 		TLSKeyFile:          env("TLS_KEY_FILE", ""),
@@ -60,6 +89,7 @@ func Load() (Config, error) {
 		ServerAddress:       env("SERVER_ADDRESS", "127.0.0.1"),
 		ServerName:          env("SERVER_NAME", "thetherian"),
 		PKIDir:              env("PKI_DIR", "/data/pki"),
+		AutoInitPKI:         autoInitPKI,
 		BrowserOrigin:       origin,
 		BrowserOrigins:      origins,
 		ShutdownTimeout:     time.Duration(shutdownSeconds) * time.Second,

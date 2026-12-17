@@ -121,7 +121,7 @@ func (authority *Authority) IssueServer(dnsNames []string, ipAddresses []net.IP,
 	if err := checkDir(authority.dir); err != nil {
 		return tls.Certificate{}, err
 	}
-	if err := validateSANs(dnsNames, ipAddresses); err != nil {
+	if err := ValidateServerSANs(dnsNames, ipAddresses); err != nil {
 		return tls.Certificate{}, err
 	}
 	if _, err := authority.loadServer(false); err != nil && !errors.Is(err, os.ErrNotExist) {
@@ -264,7 +264,7 @@ func validNow(cert *x509.Certificate) error {
 	return nil
 }
 
-func validateSANs(names []string, ips []net.IP) error {
+func ValidateServerSANs(names []string, ips []net.IP) error {
 	if len(names)+len(ips) == 0 {
 		return errors.New("at least one server SAN is required")
 	}

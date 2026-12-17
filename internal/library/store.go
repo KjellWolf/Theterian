@@ -171,6 +171,9 @@ func importModule(ctx context.Context, tx *sql.Tx, module Module) (resolvedModul
 	case err != nil:
 		return resolvedModule{}, "", err
 	default:
+		if _, err := tx.ExecContext(ctx, `UPDATE library_modules SET updated_at = updated_at WHERE id = ?`, moduleID); err != nil {
+			return resolvedModule{}, "", err
+		}
 		var existingID string
 		var existingVersion int
 		err = tx.QueryRowContext(ctx, `SELECT id, version FROM library_module_versions WHERE module_id = ? AND content_sha256 = ? ORDER BY version DESC LIMIT 1`, moduleID, digest).Scan(&existingID, &existingVersion)
@@ -266,6 +269,9 @@ func (s *Store) importRunbook(ctx context.Context, tx *sql.Tx, runbook Runbook, 
 		return insertRunbookVersion(ctx, tx, runbookID, 1, content, digest, refIDs)
 	}
 	if err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE library_runbooks SET updated_at = updated_at WHERE id = ?`, runbookID); err != nil {
 		return err
 	}
 	var latest int

@@ -3,6 +3,7 @@ package db
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -11,6 +12,24 @@ import (
 
 	_ "modernc.org/sqlite"
 )
+
+// CheckLegacyLocation prevents a new database from hiding existing SQLite data.
+func CheckLegacyLocation(path, legacyPath string) error {
+	if legacyPath == "" || filepath.Clean(path) == filepath.Clean(legacyPath) {
+		return nil
+	}
+	if _, err := os.Stat(path); err == nil {
+		return nil
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("check SQLite database: %w", err)
+	}
+	if _, err := os.Stat(legacyPath); err == nil {
+		return fmt.Errorf("existing SQLite database at %s; restore it to %s using the documented WAL-safe procedure before starting", legacyPath, path)
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("check previous SQLite database: %w", err)
+	}
+	return nil
+}
 
 func Open(path string) (*sql.DB, error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {

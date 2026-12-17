@@ -116,6 +116,9 @@ func (s *Store) CreateConfigVersionWithFilename(ctx context.Context, name, filen
 	if err := tx.QueryRowContext(ctx, `SELECT id FROM library_configs WHERE name = ?`, name).Scan(&id); err != nil {
 		return Config{}, false, err
 	}
+	if _, err := tx.ExecContext(ctx, `UPDATE library_configs SET updated_at = updated_at WHERE id = ?`, id); err != nil {
+		return Config{}, false, err
+	}
 	digest := Digest([]byte(content))
 	var version int
 	err = tx.QueryRowContext(ctx, `SELECT version FROM library_config_versions WHERE config_id = ? AND content_sha256 = ? AND filename = ?`, id, digest, filename).Scan(&version)
@@ -153,7 +156,7 @@ func (s *Store) GetConfig(ctx context.Context, name string, version int) (Config
 }
 
 func (s *Store) ListConfigs(ctx context.Context) ([]ConfigSummary, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT c.name, v.version, c.updated_at, v.filename FROM library_configs c JOIN library_config_versions v ON v.config_id = c.id WHERE v.version = (SELECT MAX(last.version) FROM library_config_versions last WHERE last.config_id = c.id) ORDER BY c.name COLLATE NOCASE`)
+	rows, err := s.db.QueryContext(ctx, `SELECT c.name, v.version, c.updated_at, v.filename FROM library_configs c JOIN library_config_versions v ON v.config_id = c.id WHERE v.version = (SELECT MAX(last.version) FROM library_config_versions last WHERE last.config_id = c.id) ORDER BY lower(c.name)`)
 	if err != nil {
 		return nil, err
 	}

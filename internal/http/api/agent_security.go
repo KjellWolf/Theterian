@@ -198,7 +198,7 @@ func (security *AgentSecurity) ownedRun(reboot bool, next http.Handler) http.Han
 		}
 		identity := request.Context().Value(agentIdentityKey{}).(agentIdentity)
 		var exists int
-		err = security.handler.db.QueryRowContext(request.Context(), `SELECT 1 FROM task_runs r JOIN agent_operations op ON op.task_run_id = r.id AND op.agent_id = r.agent_id WHERE r.id = ? AND r.task_id = ? AND r.agent_id = ? AND op.kind = 'task' AND op.status IN ('running', 'grace') AND (? = 0 OR op.status = 'grace')`, input.RunID, request.PathValue("id"), identity.id, reboot).Scan(&exists)
+		err = security.handler.db.QueryRowContext(request.Context(), `SELECT 1 FROM task_runs r JOIN agent_operations op ON op.task_run_id = r.id AND op.agent_id = r.agent_id WHERE r.id = ? AND r.task_id = ? AND r.agent_id = ? AND op.kind = 'task' AND op.status IN ('running', 'grace') AND (? = 0 OR op.status = 'grace')`, input.RunID, request.PathValue("id"), identity.id, boolInt(reboot)).Scan(&exists)
 		if err != nil {
 			http.Error(response, "run not authorized", http.StatusForbidden)
 			return
@@ -425,10 +425,6 @@ func (security *AgentSecurity) revokeInstall(response http.ResponseWriter, reque
 		return
 	}
 	if _, err := tx.ExecContext(request.Context(), `UPDATE agent_certificates SET revoked_at = unixepoch() WHERE agent_id = (SELECT agent_id FROM agent_installs WHERE public_id = ?) AND revoked_at IS NULL`, request.PathValue("id")); err != nil {
-		serverError(response, err)
-		return
-	}
-	if _, err := tx.ExecContext(request.Context(), `UPDATE agents SET status = 'revoked' WHERE id = (SELECT agent_id FROM agent_installs WHERE id = ?) AND status IN ('pending', 'approved')`, request.PathValue("id")); err != nil {
 		serverError(response, err)
 		return
 	}

@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"thetherian/internal/auth"
+	"thetherian/internal/testdb"
 )
 
 func setupRequest(handler *Handler, body string) *httptest.ResponseRecorder {
@@ -120,9 +121,9 @@ func TestCompleteSetupConcurrent(t *testing.T) {
 func TestCompleteSetupRollback(t *testing.T) {
 	handler, _ := openLibraryHandler(t)
 	before := setupValues(t, handler)
-	if _, err := handler.db.Exec(`CREATE TRIGGER reject_setup BEFORE INSERT ON settings WHEN NEW.key = 'server_address' BEGIN SELECT RAISE(ABORT, 'test failure'); END`); err != nil {
-		t.Fatal(err)
-	}
+	testdb.RejectWrites(t, handler.db,
+		`CREATE TRIGGER reject_setup BEFORE INSERT ON settings WHEN NEW.key = 'server_address' BEGIN SELECT RAISE(ABORT, 'test failure'); END`,
+		`CREATE TRIGGER reject_setup BEFORE INSERT ON settings FOR EACH ROW WHEN (NEW.key = 'server_address') EXECUTE FUNCTION test_reject_write()`)
 	body := `{"server_address":"first.example.com","language":"en_US","timezone":"UTC"}`
 	if response := setupRequest(handler, body); response.Code != http.StatusInternalServerError {
 		t.Fatalf("failed setup: %d %s", response.Code, response.Body.String())
@@ -130,9 +131,7 @@ func TestCompleteSetupRollback(t *testing.T) {
 	if values := setupValues(t, handler); !reflect.DeepEqual(values, before) {
 		t.Fatalf("setup did not roll back: %v", values)
 	}
-	if _, err := handler.db.Exec(`DROP TRIGGER reject_setup`); err != nil {
-		t.Fatal(err)
-	}
+	testdb.DropTrigger(t, handler.db, "reject_setup", "settings")
 	if response := setupRequest(handler, body); response.Code != http.StatusOK {
 		t.Fatalf("retry after rollback: %d %s", response.Code, response.Body.String())
 	}

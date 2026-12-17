@@ -159,7 +159,7 @@ func (h *Handler) Register(mux *http.ServeMux) {
 }
 
 func (h *Handler) listAgents(response http.ResponseWriter, _ *http.Request) {
-	rows, err := h.db.Query(`SELECT id, display_name, hostname, primary_ip, agent_version, status, certificate_fingerprint, last_seen_at, created_at, metadata_json FROM agents ORDER BY status, display_name`)
+	rows, err := h.db.Query(`SELECT id, display_name, hostname, primary_ip, agent_version, CASE WHEN EXISTS (SELECT 1 FROM agent_certificates c WHERE c.agent_id = agents.id AND c.fingerprint = agents.certificate_fingerprint AND c.revoked_at IS NOT NULL) THEN 'revoked' ELSE status END, certificate_fingerprint, last_seen_at, created_at, metadata_json FROM agents ORDER BY status, display_name`)
 	if err != nil {
 		serverError(response, err)
 		return
@@ -175,7 +175,7 @@ func (h *Handler) listAgents(response http.ResponseWriter, _ *http.Request) {
 			return
 		}
 		item.AgentVersion = reportedVersion
-		item.Offline = item.Status != "rejected" && (item.LastSeenAt == nil || *item.LastSeenAt < time.Now().Unix()-int64(h.agentTimeoutMinutes())*60)
+		item.Offline = item.Status != "rejected" && item.Status != "revoked" && (item.LastSeenAt == nil || *item.LastSeenAt < time.Now().Unix()-int64(h.agentTimeoutMinutes())*60)
 		if item.Offline {
 			item.Status = "offline"
 		}
@@ -265,7 +265,7 @@ func (h *Handler) createTaskRuns(tx *sql.Tx, taskID, targetType, targetID string
 	if targetType == "agent" {
 		agentIDs = append(agentIDs, targetID)
 	} else {
-		rows, err := tx.Query(`SELECT agent_id FROM agent_groups WHERE group_id = ? ORDER BY agent_id`, targetID)
+		rows, err := tx.Query(`SELECT ag.agent_id FROM agent_groups ag JOIN agents a ON a.id = ag.agent_id WHERE ag.group_id = ? AND a.status IN ('approved', 'active', 'offline') AND NOT EXISTS (SELECT 1 FROM agent_certificates c WHERE c.agent_id = a.id AND c.fingerprint = a.certificate_fingerprint AND c.revoked_at IS NOT NULL) ORDER BY ag.agent_id`, targetID)
 		if err != nil {
 			return err
 		}
@@ -310,6 +310,9 @@ func (h *Handler) createTaskRuns(tx *sql.Tx, taskID, targetType, targetID string
 }
 
 func enqueueAgentOperation(tx *sql.Tx, agentID, kind, taskRunID, upgradeAgentID, status string) error {
+	if _, err := tx.Exec(`UPDATE agents SET updated_at = updated_at WHERE id = ?`, agentID); err != nil {
+		return err
+	}
 	var sequence int
 	if err := tx.QueryRow(`SELECT COALESCE(MAX(sequence_no), 0) + 1 FROM agent_operations WHERE agent_id = ?`, agentID).Scan(&sequence); err != nil {
 		return err
@@ -320,7 +323,7 @@ func enqueueAgentOperation(tx *sql.Tx, agentID, kind, taskRunID, upgradeAgentID,
 
 func (h *Handler) listTasks(response http.ResponseWriter, _ *http.Request) {
 	h.reapStaleTasks()
-	rows, err := h.db.Query(`SELECT t.id, p.name, t.status, t.target_type, t.target_id, t.created_at, COALESCE(MAX(CASE WHEN tr.started_at IS NOT NULL THEN tr.started_at ELSE tr.finished_at END), 0), COALESCE(MAX(tr.finished_at), 0), COALESCE((SELECT tr2.status FROM task_runs tr2 WHERE tr2.task_id = t.id ORDER BY COALESCE(tr2.finished_at, tr2.started_at, 0) DESC LIMIT 1), ''), COALESCE(CASE WHEN t.target_type = 'agent' THEN (SELECT COALESCE(NULLIF(a.display_name, ''), a.hostname) FROM agents a WHERE a.id = t.target_id) ELSE (SELECT g.name FROM groups g WHERE g.id = t.target_id) END, t.target_id), COALESCE((SELECT group_concat(name, char(31)) FROM (SELECT DISTINCT COALESCE(NULLIF(a.display_name, ''), a.hostname) AS name FROM task_runs r JOIN agents a ON a.id = r.agent_id WHERE r.task_id = t.id)), ''), COALESCE((SELECT group_concat(name, char(31)) FROM (SELECT DISTINCT COALESCE(NULLIF(a.display_name, ''), a.hostname) AS name FROM agent_groups ag JOIN agents a ON a.id = ag.agent_id WHERE t.target_type = 'group' AND ag.group_id = t.target_id)), ''), COALESCE((SELECT l.message FROM task_logs l JOIN task_runs r ON r.id = l.task_run_id WHERE r.task_id = t.id AND l.level = 'error' ORDER BY l.id DESC LIMIT 1), '') FROM tasks t JOIN plays p ON p.id = t.play_id LEFT JOIN task_runs tr ON tr.task_id = t.id GROUP BY t.id ORDER BY t.created_at DESC LIMIT 50`)
+	rows, err := h.db.Query(`SELECT t.id, p.name, t.status, t.target_type, t.target_id, t.created_at, COALESCE(MAX(CASE WHEN tr.started_at IS NOT NULL THEN tr.started_at ELSE tr.finished_at END), 0), COALESCE(MAX(tr.finished_at), 0), COALESCE((SELECT tr2.status FROM task_runs tr2 WHERE tr2.task_id = t.id ORDER BY COALESCE(tr2.finished_at, tr2.started_at, 0) DESC LIMIT 1), ''), COALESCE(CASE WHEN t.target_type = 'agent' THEN (SELECT COALESCE(NULLIF(a.display_name, ''), a.hostname) FROM agents a WHERE a.id = t.target_id) ELSE (SELECT g.name FROM groups g WHERE g.id = t.target_id) END, t.target_id), COALESCE((SELECT group_concat(name, ?) FROM (SELECT DISTINCT COALESCE(NULLIF(a.display_name, ''), a.hostname) AS name FROM task_runs r JOIN agents a ON a.id = r.agent_id WHERE r.task_id = t.id) task_names), ''), COALESCE((SELECT group_concat(name, ?) FROM (SELECT DISTINCT COALESCE(NULLIF(a.display_name, ''), a.hostname) AS name FROM agent_groups ag JOIN agents a ON a.id = ag.agent_id WHERE t.target_type = 'group' AND ag.group_id = t.target_id) group_names), ''), COALESCE((SELECT l.message FROM task_logs l JOIN task_runs r ON r.id = l.task_run_id WHERE r.task_id = t.id AND l.level = 'error' ORDER BY l.id DESC LIMIT 1), '') FROM tasks t JOIN plays p ON p.id = t.play_id LEFT JOIN task_runs tr ON tr.task_id = t.id GROUP BY t.id, p.name ORDER BY t.created_at DESC LIMIT 50`, "\x1f", "\x1f")
 	if err != nil {
 		serverError(response, err)
 		return
@@ -1241,6 +1244,18 @@ func (h *Handler) claimTask(agentID string) *taskCommand {
 	}
 	queuedRows.Close()
 	for _, item := range queued {
+		if _, err := tx.Exec(`UPDATE tasks SET status = status WHERE id = ?`, item.id); err != nil {
+			_ = tx.Rollback()
+			return nil
+		}
+		var existing int
+		if err := tx.QueryRow(`SELECT COUNT(*) FROM task_runs WHERE task_id = ?`, item.id).Scan(&existing); err != nil {
+			_ = tx.Rollback()
+			return nil
+		}
+		if existing != 0 {
+			continue
+		}
 		var plays []playbookpkg.Play
 		if !item.runbook {
 			parsed, parseErr := playbookpkg.Parse(item.content)
@@ -1270,7 +1285,16 @@ func (h *Handler) claimTask(agentID string) *taskCommand {
 	}
 	_ = json.Unmarshal([]byte(metadataJSON), &metadata)
 	command.Tags = metadata.Tags
-	if _, err = tx.Exec(`UPDATE agent_operations SET status = 'running', started_at = unixepoch() WHERE id = ? AND status = 'queued'`, operationID); err == nil {
+	result, err := tx.Exec(`UPDATE agent_operations SET status = 'running', started_at = unixepoch() WHERE id = ? AND status = 'queued'`, operationID)
+	if err == nil {
+		var changed int64
+		changed, err = result.RowsAffected()
+		if err == nil && changed != 1 {
+			_ = tx.Rollback()
+			return nil
+		}
+	}
+	if err == nil {
 		_, err = tx.Exec(`UPDATE task_runs SET status = 'running', started_at = unixepoch() WHERE id = ? AND status = 'assigned'`, command.RunID)
 	}
 	if err == nil {
@@ -1324,21 +1348,29 @@ func (h *Handler) createUpgrade(response http.ResponseWriter, _ *http.Request) {
 		return
 	}
 	if _, err = tx.Exec(`INSERT INTO upgrades (id, status) VALUES (?, 'queued')`, upgradeID); err == nil {
-		rows, queryErr := tx.Query(`SELECT id FROM agents WHERE status IN ('approved', 'active', 'offline')`)
+		rows, queryErr := tx.Query(`SELECT a.id FROM agents a WHERE a.status IN ('approved', 'active', 'offline') AND NOT EXISTS (SELECT 1 FROM agent_certificates c WHERE c.agent_id = a.id AND c.fingerprint = a.certificate_fingerprint AND c.revoked_at IS NOT NULL)`)
 		if queryErr == nil {
+			var agentIDs []string
 			for rows.Next() {
 				var agentID string
-				if rows.Scan(&agentID) == nil {
-					upgradeAgentID := newID()
-					if _, err = tx.Exec(`INSERT INTO upgrade_agents (id, upgrade_id, agent_id, status) VALUES (?, ?, ?, 'queued')`, upgradeAgentID, upgradeID, agentID); err == nil {
-						err = enqueueAgentOperation(tx, agentID, "upgrade", "", upgradeAgentID, "queued")
-					}
-					if err != nil {
-						break
-					}
+				if err = rows.Scan(&agentID); err != nil {
+					break
 				}
+				agentIDs = append(agentIDs, agentID)
+			}
+			if err == nil {
+				err = rows.Err()
 			}
 			_ = rows.Close()
+			for _, agentID := range agentIDs {
+				if err != nil {
+					break
+				}
+				upgradeAgentID := newID()
+				if _, err = tx.Exec(`INSERT INTO upgrade_agents (id, upgrade_id, agent_id, status) VALUES (?, ?, ?, 'queued')`, upgradeAgentID, upgradeID, agentID); err == nil {
+					err = enqueueAgentOperation(tx, agentID, "upgrade", "", upgradeAgentID, "queued")
+				}
+			}
 		} else {
 			err = queryErr
 		}
@@ -1420,7 +1452,16 @@ func (h *Handler) claimUpgrade(agentID string) *upgradeCommand {
 	digest := sha256.Sum256(binary)
 	command.SHA256 = hex.EncodeToString(digest[:])
 	command.ServerURL = "https://" + origin.Host
-	if _, err = transaction.Exec(`UPDATE agent_operations SET status = 'running', started_at = unixepoch() WHERE id = ? AND status = 'queued'`, operationID); err == nil {
+	result, err := transaction.Exec(`UPDATE agent_operations SET status = 'running', started_at = unixepoch() WHERE id = ? AND status = 'queued'`, operationID)
+	if err == nil {
+		var changed int64
+		changed, err = result.RowsAffected()
+		if err == nil && changed != 1 {
+			_ = transaction.Rollback()
+			return nil
+		}
+	}
+	if err == nil {
 		_, err = transaction.Exec(`UPDATE upgrade_agents SET status = 'running', started_at = unixepoch() WHERE id = ? AND status = 'queued'`, command.ID)
 	}
 	if err == nil {

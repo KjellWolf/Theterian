@@ -15,6 +15,7 @@ import (
 
 	_ "modernc.org/sqlite"
 	"thetherian/internal/db"
+	"thetherian/internal/testdb"
 )
 
 const testOrigin = "https://admin.example"
@@ -22,6 +23,14 @@ const testPassword = "a sufficiently long password"
 
 func testAuth(t *testing.T) (*Auth, *sql.DB) {
 	t.Helper()
+	if os.Getenv("TEST_POSTGRES") != "" {
+		database := testdb.Open(t, "", "../../migrations")
+		manager, err := New(database, testOrigin)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return manager, database
+	}
 	database, err := sql.Open("sqlite", ":memory:")
 	if err != nil {
 		t.Fatal(err)
@@ -468,9 +477,9 @@ func TestRecoveryRollsBackOnFailure(t *testing.T) {
 	if _, err := database.Exec(`INSERT INTO auth_bootstrap (id, token_hash, expires_at) VALUES (1, ?, ?)`, []byte("previous token hash"), time.Now().Add(time.Hour).Unix()); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := database.Exec(`CREATE TRIGGER reject_recovery BEFORE INSERT ON auth_bootstrap BEGIN SELECT RAISE(ABORT, 'rejected'); END`); err != nil {
-		t.Fatal(err)
-	}
+	testdb.RejectWrites(t, database,
+		`CREATE TRIGGER reject_recovery BEFORE INSERT ON auth_bootstrap BEGIN SELECT RAISE(ABORT, 'rejected'); END`,
+		`CREATE TRIGGER reject_recovery BEFORE INSERT ON auth_bootstrap FOR EACH ROW EXECUTE FUNCTION test_reject_write()`)
 	if token, err := auth.RecoverAdministrator(context.Background()); err == nil || token != "" {
 		t.Fatalf("failed recovery returned token or no error: %v", err)
 	}

@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"thetherian/internal/db"
+	"thetherian/internal/testdb"
 )
 
 func TestDiscordWebhookPayloadUsesContent(t *testing.T) {
@@ -48,16 +48,7 @@ func TestDispatcherRequeuesFailedDelivery(t *testing.T) {
 
 func openTestDB(t *testing.T) *sql.DB {
 	t.Helper()
-	database, err := db.Open(filepath.Join(t.TempDir(), "notification.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := db.Migrate(context.Background(), database, "../../migrations"); err != nil {
-		database.Close()
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { database.Close() })
-	return database
+	return testdb.Open(t, filepath.Join(t.TempDir(), "notification.db"), "../../migrations")
 }
 
 func TestEnqueueFansOutOnce(t *testing.T) {

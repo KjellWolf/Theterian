@@ -33,7 +33,8 @@ func TestBootstrapCommand(t *testing.T) {
 	if _, err := database.Exec(string(migration)); err != nil {
 		t.Fatal(err)
 	}
-	command := exec.Command("go", "run", ".", "-db", path, "-origin", "https://admin.example")
+	command := exec.Command("go", "run", ".", "-db", path)
+	command.Env = append(os.Environ(), "BROWSER_ORIGIN=https://admin.example")
 	output, err := command.CombinedOutput()
 	if err != nil {
 		t.Fatalf("bootstrap command: %v: %s", err, output)

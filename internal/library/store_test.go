@@ -8,19 +8,12 @@ import (
 	"strings"
 	"testing"
 
-	"thetherian/internal/db"
+	"thetherian/internal/testdb"
 )
 
 func openStore(t *testing.T) *Store {
 	t.Helper()
-	database, err := db.Open(filepath.Join(t.TempDir(), "library.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = database.Close() })
-	if err := db.Migrate(context.Background(), database, "../../migrations"); err != nil {
-		t.Fatal(err)
-	}
+	database := testdb.Open(t, filepath.Join(t.TempDir(), "library.db"), "../../migrations")
 	return NewStore(database)
 }
 
