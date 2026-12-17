@@ -5,7 +5,7 @@ const { chromium } = require('@playwright/test');
 module.exports = async config => {
   const baseURL = config.projects[0].use.baseURL;
   const browser = await chromium.launch({
-    executablePath: process.env.CHROMIUM_PATH || '/usr/bin/chromium',
+    ...(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {}),
     headless: true
   });
   const context = await browser.newContext({ ignoreHTTPSErrors: true });

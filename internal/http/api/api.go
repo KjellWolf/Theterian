@@ -31,10 +31,54 @@ import (
 	"thetherian/internal/version"
 )
 
-var secretPattern = regexp.MustCompile(`(?i)(password|token|secret|api[_-]?key|authorization)(\s*[=:]\s*|"\s*:\s*")[^\s,}\"]+`)
+var (
+	secretFieldPattern = regexp.MustCompile(`(?i)^["']?(?:password|passwd|passphrase|pwd|token|secret|api[_-]?key|access[_-]?key|client[_-]?secret|private[_-]?key|credential|credentials|authorization)["']?$`)
+	secretValuePattern = regexp.MustCompile(`(?i)(["']?(?:password|passwd|passphrase|pwd|token|secret|api[_-]?key|access[_-]?key|client[_-]?secret|private[_-]?key|credential|credentials|authorization)["']?\s*[=:]\s*)("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[^,;\r\n}\]]+)`)
+	bearerValuePattern = regexp.MustCompile(`(?i)\b(Bearer|Basic)\s+[A-Za-z0-9._~+/-]+=*`)
+)
 
 func redactSecretText(value string) string {
-	return secretPattern.ReplaceAllString(value, `$1$2[REDACTED]`)
+	value = secretValuePattern.ReplaceAllStringFunc(value, func(match string) string {
+		parts := secretValuePattern.FindStringSubmatch(match)
+		secret := parts[2]
+		if len(secret) >= 2 && (secret[0] == '"' || secret[0] == '\'') && secret[len(secret)-1] == secret[0] {
+			return parts[1] + string(secret[0]) + "[REDACTED]" + string(secret[0])
+		}
+		return parts[1] + "[REDACTED]"
+	})
+	return bearerValuePattern.ReplaceAllString(value, "$1 [REDACTED]")
+}
+
+func redactSecretFields(value map[string]any) map[string]any {
+	if value == nil {
+		return nil
+	}
+	redacted := make(map[string]any, len(value))
+	for key, item := range value {
+		if secretFieldPattern.MatchString(key) {
+			redacted[key] = "[REDACTED]"
+		} else {
+			redacted[key] = redactSecretValue(item)
+		}
+	}
+	return redacted
+}
+
+func redactSecretValue(value any) any {
+	switch typed := value.(type) {
+	case map[string]any:
+		return redactSecretFields(typed)
+	case []any:
+		redacted := make([]any, len(typed))
+		for index, item := range typed {
+			redacted[index] = redactSecretValue(item)
+		}
+		return redacted
+	case string:
+		return redactSecretText(typed)
+	default:
+		return value
+	}
 }
 
 type Handler struct {
@@ -358,6 +402,7 @@ func (h *Handler) listTasks(response http.ResponseWriter, _ *http.Request) {
 		if item.Status == "failed" && item.FailureReason == "" {
 			item.FailureReason = "Kein Fehlergrund vom Agent gemeldet"
 		}
+		item.FailureReason = redactSecretText(item.FailureReason)
 		result = append(result, item)
 	}
 	jsonResponse(response, http.StatusOK, result)
@@ -402,6 +447,7 @@ func (h *Handler) taskLogs(response http.ResponseWriter, request *http.Request) 
 			serverError(response, err)
 			return
 		}
+		item.Message = redactSecretText(item.Message)
 		result = append(result, item)
 	}
 	jsonResponse(response, http.StatusOK, result)
@@ -480,8 +526,8 @@ func (h *Handler) taskRecap(response http.ResponseWriter, request *http.Request)
 				Status string `json:"status"`
 			}{}
 		}
-		item.TaskName = context.Task
-		item.Status = context.Status
+		item.TaskName = redactSecretText(context.Task)
+		item.Status = redactSecretText(context.Status)
 		if item.Status == "" {
 			item.Status = runStatus
 		}
@@ -544,6 +590,7 @@ func (h *Handler) appendTaskLog(response http.ResponseWriter, request *http.Requ
 		input.Level = "info"
 	}
 	input.Message = redactSecretText(input.Message)
+	input.Context = redactSecretFields(input.Context)
 	contextJSON, _ := json.Marshal(input.Context)
 	if input.Context == nil {
 		contextJSON = []byte(`{}`)
@@ -610,6 +657,7 @@ func (h *Handler) finishTask(response http.ResponseWriter, request *http.Request
 		http.Error(response, "run_id is required", http.StatusBadRequest)
 		return
 	}
+	input.Error = redactSecretText(input.Error)
 	var operationStatus string
 	if err := h.db.QueryRow(`SELECT status FROM agent_operations WHERE task_run_id = ?`, input.RunID).Scan(&operationStatus); err == nil && operationStatus == "grace" {
 		// Der Agent meldet das Ergebnis vor dem Neustart. Es wird zwischengespeichert und nach dem Reconnect in finishReboot abgeschlossen.
@@ -632,7 +680,6 @@ func (h *Handler) finishTask(response http.ResponseWriter, request *http.Request
 	}
 	errorSequence := 0
 	if input.Error != "" {
-		input.Error = redactSecretText(input.Error)
 		var sequence int
 		var existing int
 		if err = tx.QueryRow(`SELECT COUNT(*) FROM task_logs WHERE task_run_id = ? AND stream = 'stderr' AND level = 'error' AND message IN (?, ?)`, input.RunID, input.Error, "Task fehlgeschlagen: "+input.Error).Scan(&existing); err == nil && existing == 0 {
@@ -804,6 +851,7 @@ func (h *Handler) taskReportPDF(response http.ResponseWriter, request *http.Requ
 			serverError(response, err)
 			return
 		}
+		message = redactSecretText(message)
 		if agentName != lastAgent {
 			lines = append(lines, "Agent: "+agentName, "")
 			lastAgent = agentName
@@ -1076,6 +1124,7 @@ func (h *Handler) finishReboot(response http.ResponseWriter, request *http.Reque
 		http.Error(response, "run_id is required", http.StatusBadRequest)
 		return
 	}
+	input.Error = redactSecretText(input.Error)
 	identity, ok := request.Context().Value(agentIdentityKey{}).(agentIdentity)
 	if !ok {
 		http.Error(response, "agent authentication required", http.StatusUnauthorized)

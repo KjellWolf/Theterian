@@ -60,7 +60,7 @@ services:
     restart: "no"
 
   postgres:
-    image: postgres:18
+    image: postgres:18.7
     restart: unless-stopped
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-thetherian}

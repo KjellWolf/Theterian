@@ -1,4 +1,4 @@
-FROM golang:1.23-alpine AS build
+FROM golang:1.27.5-alpine3.25 AS build
 WORKDIR /src
 COPY go.mod go.sum* ./
 RUN go mod download
@@ -11,7 +11,7 @@ RUN BUILD=$( { go version; { find cmd internal -type f -name '*.go'; printf '%s\
     CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/pki-init ./cmd/pki-init && \
     CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/webtls-renew ./cmd/webtls-renew
 
-FROM alpine:3.20
+FROM alpine:3.25
 RUN apk add --no-cache netcat-openbsd
 RUN addgroup -S thetherian && adduser -S -G thetherian thetherian && mkdir -p /data /app/migrations && chown -R thetherian:thetherian /data
 WORKDIR /app

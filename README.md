@@ -32,6 +32,8 @@ Für die Installation werden nur `compose.yaml` und `.env.example` aus derselben
 
 Pre-Releases veröffentlichen ausschließlich ihr versionsspezifisches Image und aktualisieren `latest` nicht. Für ein veröffentlichtes Pre-Release dessen Tag explizit in `.env` setzen, z. B. `THETHERIAN_IMAGE=ghcr.io/kjellwolf/theterian:v1.0.0-rc.1`. Pre-Releases sind nicht für den produktiven Einsatz freigegeben.
 
+Der Pre-Release-Tag kennzeichnet Image und Artefaktnamen. Agenten melden die Basisversion `1.0.0` und eine Build-ID; der RC-Tag ist nicht Teil dieser Agenten-Versionsanzeige.
+
 1. `.env.example` als `.env` kopieren. Ein starkes, individuelles `POSTGRES_PASSWORD` setzen und die beiden Adressen anpassen:
 
    ```dotenv

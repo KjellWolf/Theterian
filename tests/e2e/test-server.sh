@@ -2,6 +2,7 @@
 set -eu
 
 root=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
+mkdir -p "$root/tmp"
 work=$(mktemp -d "$root/tmp/e2e-server.XXXXXX")
 cookie_file="$root/tmp/e2e-session-cookie"
 server_pid=''
@@ -18,6 +19,7 @@ trap cleanup EXIT INT TERM
 port=18443
 origin="https://127.0.0.1:$port"
 export TMPDIR="$root/tmp"
+export DATABASE_TYPE=sqlite
 export DB_PATH="$work/thetherian.db"
 export MIGRATIONS_DIR="$root/migrations"
 export PKI_DIR="$work/pki"

@@ -590,6 +590,17 @@ func TestServerBrowserAndAgentLifecycle(t *testing.T) {
 	login := url.Values{"username": {"admin"}, "password": {"correct-horse-battery"}}.Encode()
 	response, body := request(t, server.client, "GET", admin+"/api/agents", "", nil, nil)
 	expectStatus(t, response, body, http.StatusUnauthorized)
+	for _, path := range []string{
+		"/api/library/configs",
+		"/api/library/runbooks/example/export?version=1",
+		"/api/tasks/example/logs",
+		"/api/tasks/example/report.pdf",
+	} {
+		response, body = request(t, server.client, "GET", admin+path, "", nil, nil)
+		if response.StatusCode != http.StatusUnauthorized {
+			t.Errorf("anonymous access to %s: got %d, want %d (%s)", path, response.StatusCode, http.StatusUnauthorized, body)
+		}
+	}
 	response, body = request(t, server.agentClient, "GET", enrollment+"/api/deployment/agent", "", nil, nil)
 	expectStatus(t, response, body, http.StatusOK)
 	if string(body) != "integration-agent-binary" {

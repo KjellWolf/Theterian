@@ -33,7 +33,7 @@ test('fetch attaches the session CSRF token only to same-origin requests', async
       await route.fulfill({ contentType: 'application/json', body: JSON.stringify({ token: 'session-token' }) });
     } else {
       requests.push({ path: url.pathname, method: request.method(), headers: request.headers(), body: request.postData() });
-      await route.fulfill({ status: 204 });
+      await route.fulfill({ status: url.pathname === '/_auth/logout' ? 500 : 204 });
     }
   });
   await page.route('https://other.example/**', async route => {

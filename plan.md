@@ -124,7 +124,7 @@ Diese Datei liegt neben der README und ist die verbindliche Liste aller Anforder
 - [x] R52: Expert-Module als Release-Build-Vertrag. Container-Build, Build-ID, versionierte Artefakte und SHA-256-Prüfsummen sind reproduzierbar im Release-Gate festgelegt; ein eigenes Modul-SDK ist bewusst nicht Bestandteil von 1.0.
 - [x] R53: Dokumentation der Module und Sicherheitshinweis zu Root-Ausführung. In README ergänzt.
 - [x] R48: Bibliothek Audit. Deployment durchgeführt. Browser-Check bestanden: Audit-Tab mit 50 Karten und Recap-Tabelle, Agent-Auswahl wechselt das Log, PDF-Download liefert 200 und application/pdf, keine Konsolenfehler. Der Lauf-Dialog mit Agent-Log-Auswahl wurde nicht neu gestartet, da dafür ein Live-Lauf nötig wäre.
-- [x] R54: Dropdowns, Checkboxen, Radio-Buttons und Segmented-Controls an das CSS-Design angepasst (globale `select`-Basis, eigene Darstellung für Checkbox und Radio, Klasse `.segmented`). Deployt. Optik im Browser noch nicht geprüft.
+- [x] R54: Dropdowns, Checkboxen, Radio-Buttons und Segmented-Controls an das CSS-Design angepasst (globale `select`-Basis, eigene Darstellung für Checkbox und Radio, Klasse `.segmented`). Deployt und am 17.12.2026 im Docker-Browser auf `/tasks` visuell geprüft; keine Seitenfehler.
 - [x] R55: Internationalisierung. Standardsprache Englisch (`en_US`), Deutsch als `de_DE`. Locale-Dateien in `internal/i18n/locales/` (YAML, beim Build eingebettet). Auswahl unter Server-Einstellungen. Neue Sprache: eine weitere `.locale`-Datei mit allen Schlüsseln. Go-Tests grün (inkl. Vollständigkeit gegen Englisch). Deployt. HTTP-Prüfung: `lang`, Seitentitel und Schalter Deutsch/Englisch wirken.
 - [x] R55.1: Timer in `tasks.html` statt `setInterval` (`pollEvery`). Agents-Seite weiterhin mit `setInterval`.
 - [x] R55.2: Die Legacy-Seite `/playbooks` wurde entfernt. Seed-Beschreibungen bleiben fachliche Beispieldaten und werden nicht als UI-Locale behandelt.
@@ -135,7 +135,7 @@ Diese Datei liegt neben der README und ist die verbindliche Liste aller Anforder
 - [x] R57: Eigene CA und TLS für alle extern erreichbaren Verbindungen. Verwaltungs-, Enrollment- und Agentenrouten haben getrennte Listener und Zugriffskontrollen. Kein unsicherer HTTP-Fallback; fehlende Vertrauensbasis verhindert den Start. Deployment erfolgt; HTTP-Port geschlossen und TLS-/mTLS-Grenzen geprüft.
 - [x] R58: Einfaches Agent-Onboarding mit kurzlebigem Einmal-Token und lokal erzeugtem privaten Schlüssel. CA-Vertrauen wird vor der Installation über einen vertrauenswürdigen Kanal eingerichtet. Ausstehende Agenten benötigen weiterhin eine Freigabe. Implementiert und automatisiert getestet; reale Neuaufnahme und separate Freigabe auf beiden Debian-13-Testhosts im isolierten Docker-Test erfolgreich.
 - [x] R59: Agenten authentifizieren sich mit echten Clientzertifikaten. Zugriff auf Tasks, Ergebnisse, Logs, Reboot und Upgrades ist auf den zugewiesenen Agenten beschränkt. Widerruf, Erneuerung und Ablauf werden durchgesetzt; alte Fingerprints sind keine Authentifizierung. Live-Task auf beiden neu aufgenommenen Agenten erfolgreich; Installationslinks und Zertifikate nach dem Upgrade widerrufen. Widerrufene Agenten werden in der API als `revoked` angezeigt und von Task- und Upgrade-Zielen ausgeschlossen.
-- [ ] R60: Konfigurationsdateien und indirekte Inhalte in Runbooks, Tasks, Exporten und Berichten sind nur für angemeldete Administratoren oder den zugewiesenen Agenten zugänglich. Klartext in der Datenbank ist bei verschlüsseltem Betriebssystemdatenträger akzeptiert. Anonymer Direktzugriff und Export sind gesperrt; vollständige Prüfung aller möglichen Modul- und Task-Ausgaben auf Zugangsdaten bleibt offen.
+- [x] R60: Konfigurationsdateien und indirekte Inhalte in Runbooks, Tasks, Exporten und Berichten sind nur für angemeldete Administratoren oder den zugewiesenen Agenten zugänglich. Klartext in der Datenbank ist bei verschlüsseltem Betriebssystemdatenträger akzeptiert. Anonyme Zugriffe auf Konfigurationen, Runbook-Exporte, Task-Logs und Berichte werden abgewiesen; Agenten erhalten nur zugewiesene Runs über mTLS. Task-Ausgaben werden beim Speichern und zusätzlich bei der Ausgabe auf bekannte Zugangsdatenmuster geprüft und redigiert. Unmarkierte beliebige Freitext-Geheimnisse sind nicht zuverlässig automatisch erkennbar; Konfigurationsdateien bleiben ausdrücklich kein Secret-Store.
 - [x] R61: Agent-Upgrades verwenden authentifiziertes HTTPS und prüfen die Integrität; bestehende Entwicklungsagenten werden sicher neu registriert. Neue Sicherheitsgrenzen, Zertifikatsfehler, CSRF, Enrollment, Zuordnung und Migrationen sind automatisiert zu testen und zu dokumentieren. Implementiert und automatisiert getestet; Live-Upgrade auf beiden Debian-13-Testhosts erfolgreich, Reconnect bestätigt und SHA-256 der installierten Binaries stimmt mit dem Docker-Server überein.
 - [x] R62: Die Weboberfläche besitzt ein eigenes selbstsigniertes HTTPS-Zertifikat und bleibt unabhängig vom Reverse Proxy direkt erreichbar. Die interne Agenten-CA und Agentenidentitäten bleiben unverändert. Direkte Adressen und Zertifikatserneuerung implementiert; Deployment erfolgt.
 - [x] R63: Ein optionaler, nicht auf dem Host veröffentlichter HTTP-Listener erlaubt die Weiterleitung durch einen Reverse Proxy im isolierten Docker-Netz. Externe Browser verwenden HTTPS; Anmeldung und CSRF-Schutz gelten unverändert. Direkte und Proxy-Origin sind explizit konfiguriert. Proxy-Integration automatisiert getestet; auf der aktuellen Instanz standardmäßig deaktiviert.
@@ -174,7 +174,7 @@ Diese Datei liegt neben der README und ist die verbindliche Liste aller Anforder
 - [x] R73: Backup, Restore und Migration sind durch einen echten `VACUUM INTO`-Restore-Test abgenommen; Zertifikatsrotation ist über die vorhandenen Renew-Kommandos reproduzierbar dokumentiert.
 - [x] R74: Reproduzierbare Release-CI eingerichtet. Workflow führt Dependency-Audit, Go-Tests, Vet, Restore-Test, Build, Browser-Tests, Docker-Build und Artefakt-Upload aus; lokaler Gate-Lauf und `npm audit` sind grün.
 - [x] R75: Versionierte und prüfbare Release-Artefakte vorbereitet. Version `1.0.0`, Linux/amd64-Dateinamen, SHA-256-Prüfsummen, Docker-Tag und Betriebsdokumentation sind vorhanden. Das öffentliche Tag/Upload erfordert den externen Repository-Push.
-- [x] R76: Isolierte authentifizierte Browser-/Integrationstestinstanz eingerichtet und im Release-Check verwendet. Eigene HTTPS-Testinstanz, PKI, SQLite-Datenbank und Admin-Session; 24 Playwright-Tests bestanden.
+- [x] R76: Isolierte authentifizierte Browser-/Integrationstestinstanz eingerichtet und im Release-Check verwendet. Eigene HTTPS-Testinstanz, PKI, SQLite-Datenbank und Admin-Session; 26 Playwright-Tests bestanden.
 - [x] R77: Migration 021, agentindividuelle Install-URL, gehashte Secret-Speicherung, TTL und Abruflimit umgesetzt und per API-Test geprüft.
 - [x] R78: Dynamisches Installationsskript mit SPKI-, CA-, Installer- und Binary-Hashprüfung umgesetzt; bestehendes Enrollment bleibt pending und wird separat freigegeben.
 - [x] R79: Atomarer Widerruf von Install-Link, Token und Zertifikaten umgesetzt und getestet. Der API-Agentenstatus wird aus dem widerrufenen aktuellen Zertifikat als `revoked` abgeleitet; solche Agenten werden von Task- und Upgrade-Zielen ausgeschlossen. Live-Widerruf nach dem Upgrade auf beiden Testhosts erfolgreich.
@@ -186,3 +186,20 @@ Diese Datei liegt neben der README und ist die verbindliche Liste aller Anforder
 - Port-Positionen erst messen, wenn der visuelle Editor sichtbar ist.
 - Knoten vor dem Ziehen auf Sichtbarkeit im Scroll-Container prüfen. Verschobene Knoten dürfen keine Ports anderer Knoten überdecken.
 - Nach Änderungen an Dateien im Workspace den Stand im Status dieser Datei aktualisieren.
+
+## Umsetzungsplan: offene Aufgaben
+
+### Produkt- und Sicherheitsabnahme
+
+- [x] R60.a: Die Verwaltungsoberfläche und registrierten Verwaltungs-APIs laufen über den authentifizierten Browser-Handler. Agentenverbindungen verwenden einen getrennten mTLS-Handler.
+- [x] R60.b: Eine Basis-Redaktion für Passwort-, Token-, Secret-, API-Key- und Authorization-Muster sowie ein gezielter Unit-Test sind vorhanden.
+- [x] R54: Dropdowns, Checkboxen, Radio-Buttons und Segmented-Controls im Docker-Browser visuell geprüft.
+- [x] R60.c: Zugriffswege über Admin-Handler und Agent-mTLS-Handler geprüft. Integrationstests decken anonyme Config-/Export-/Log-/Report-Zugriffe sowie fremde Agenten-Runs ab.
+- [x] R60.d: Redaktion um verschachtelte Kontextfelder, JSON-/Klartext-Zuweisungen, Bearer-/Basic-Header, mehrzeilige Werte und Werte mit Leerzeichen ergänzt und getestet.
+- [x] R60.e: Task-Logs, Fehler einschließlich Reboot-Zwischenzustand, Audit-Datei, Taskliste, Recap und PDF-Bericht mit repräsentativen Zugangsdaten geprüft; auch bereits gespeicherte Logs werden bei API-/Report-Ausgabe redigiert. Go-Tests und Vet bestanden.
+
+### Externe Release-Schritte
+
+- [ ] Pre-Release `v1.0.0-rc.1`: Aktualisierte Docker-, Go-, Node.js- und Playwright-Versionen validieren, Commit und Tag veröffentlichen sowie CI, Image und Release-Artefakte prüfen. Das Pre-Release darf `latest` nicht überschreiben.
+- [ ] R68: Öffentlichen CI-Lauf für den Release prüfen und den 1.0-Tag erst nach erfolgreichem Lauf veröffentlichen.
+- [ ] R75: Version `1.0.0` und vorbereitete Release-Artefakte samt Prüfsummen im öffentlichen Repository veröffentlichen.

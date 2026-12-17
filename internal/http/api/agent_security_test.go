@@ -936,6 +936,44 @@ func TestCreateTaskRunsSkipsRevokedGroupMembers(t *testing.T) {
 	}
 }
 
+func TestTaskResultErrorsAreRedactedDuringAndAfterReboot(t *testing.T) {
+	fixture := newSecurityFixture(t)
+	certificate := issueTestClient(t, fixture, "approved", "approved", time.Hour, true)
+	server := agentServer(t, fixture.security)
+	client := clientWithCertificate(server, certificate)
+	for _, statement := range []string{
+		`INSERT INTO plays (id,name,source_type,content_yaml,content_sha256) VALUES ('play','play','local','test','hash')`,
+		`INSERT INTO tasks (id,play_id,status,target_type,target_id,created_by) VALUES ('task','play','running','agent','approved','admin')`,
+		`INSERT INTO task_runs (id,task_id,agent_id,status,started_at) VALUES ('run','task','approved','running',unixepoch())`,
+		`INSERT INTO agent_operations (id,agent_id,kind,task_run_id,status,sequence_no) VALUES ('op','approved','task','run','grace',1)`,
+	} {
+		if _, err := fixture.handler.db.Exec(statement); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if code, body := postTest(t, client, server.URL+"/api/tasks/task/result", []byte(`{"run_id":"run","success":false,"error":"token: pending-secret"}`), ""); code != http.StatusAccepted {
+		t.Fatalf("pending task result: %d %s", code, body)
+	}
+	var resultJSON string
+	if err := fixture.handler.db.QueryRow(`SELECT result_json FROM task_runs WHERE id = 'run'`).Scan(&resultJSON); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(resultJSON, "pending-secret") {
+		t.Fatalf("pending task result leaked a credential: %s", resultJSON)
+	}
+
+	if code, body := postTest(t, client, server.URL+"/api/tasks/task/reboot/result", []byte(`{"run_id":"run","success":false,"error":"Authorization: Bearer reboot-secret"}`), ""); code != http.StatusOK {
+		t.Fatalf("reboot result: %d %s", code, body)
+	}
+	if err := fixture.handler.db.QueryRow(`SELECT result_json FROM task_runs WHERE id = 'run'`).Scan(&resultJSON); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(resultJSON, "reboot-secret") {
+		t.Fatalf("reboot result leaked a credential: %s", resultJSON)
+	}
+}
+
 func TestInstallerWithRealAgentEnrollment(t *testing.T) {
 	if _, err := exec.LookPath("curl"); err != nil {
 		t.Skip("curl is not installed")

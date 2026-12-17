@@ -20,7 +20,15 @@ test.beforeEach(async ({ page }) => {
   await page.route('**/api/settings/server', route => route.fulfill({ json: { setup_completed: 'true', agent_public_origin: 'https://agent.example:44323', enrollment_public_origin: 'https://enroll.example:44322' } }));
   await page.route('**/_auth/csrf', route => route.fulfill({ json: { token: 'test-token' } }));
   await page.route('**/api/admin/agent-installs**', route => {
-    if (route.request().method() === 'POST') { installStatus = 'revoked'; return route.fulfill({ status: 200, json: { status: 'revoked' } }); }
+    const pathname = new URL(route.request().url()).pathname;
+    if (route.request().method() === 'POST' && pathname.endsWith('/revoke')) {
+      installStatus = 'revoked';
+      return route.fulfill({ status: 200, json: { status: 'revoked' } });
+    }
+    if (route.request().method() === 'POST') {
+      return route.fulfill({ status: 201, json: { id: 'install-001', install_path: '/installscript-test.sh', server_pin: 'sha256//AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=', ca_sha256: 'a'.repeat(64), expires_at: 1900000000 } });
+    }
+    if (pathname.endsWith('/install-001')) return route.fulfill({ json: { status: installStatus } });
     return route.fulfill({ json: [{ id: 'install-001', status: installStatus, expires_at: 1900000000, download_count: 0, max_downloads: 1 }] });
   });
   await page.goto('/agents');
@@ -31,9 +39,14 @@ test('disables an installation context and refreshes its status', async ({ page 
   await expect(page.locator('[data-tab="agents-tab"]')).toHaveAttribute('aria-selected', 'true');
   await page.locator('[data-tab="enrollment-tab"]').click();
   await expect(page.locator('#enrollment-tab')).toBeVisible();
-  await page.locator('[data-revoke-install="install-001"]').click();
-  await expect(page.locator('#install-links')).toContainText('revoked');
-  await expect(page.locator('[data-revoke-install="install-001"]')).toHaveCount(0);
+  await page.locator('#onboarding-open').click();
+  await expect(page.locator('#onboarding-create')).toBeEnabled();
+  await page.locator('#onboarding-create').click();
+  await expect(page.locator('#onboarding-command')).toContainText('/installscript-test.sh');
+  await page.locator('#onboarding-wait').click();
+  await page.locator('#onboarding-cancel').click();
+  await expect(page.locator('#onboarding-status')).toContainText('Enrollment cancelled');
+  await expect(page.locator('#onboarding-next')).toBeVisible();
 });
 
 test('paginates, sorts and filters the whole agent inventory', async ({ page }) => {

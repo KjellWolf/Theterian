@@ -6,14 +6,18 @@ dev:
 	DATABASE_TYPE=sqlite go run ./cmd/server
 
 test:
+	mkdir -p tmp
 	TMPDIR=$(CURDIR)/tmp go test ./cmd/... ./internal/...
 
 vet:
+	mkdir -p tmp
 	TMPDIR=$(CURDIR)/tmp go vet ./cmd/... ./internal/...
 
 build:
-	go build -o bin/server ./cmd/server
-	go build -o bin/agent ./cmd/agent
+	mkdir -p bin
+	BUILD=$$( { go version; { find cmd internal -type f -name '*.go'; printf '%s\n' go.mod go.sum Dockerfile; } | sort -u | xargs sha256sum; } | sha256sum | cut -c1-12) && \
+	go build -trimpath -ldflags="-s -w -X thetherian/internal/version.Build=$$BUILD" -o bin/server ./cmd/server && \
+	go build -trimpath -ldflags="-s -w -X thetherian/internal/version.Build=$$BUILD" -o bin/agent ./cmd/agent
 
 e2e:
 	npm run test:e2e
@@ -25,9 +29,10 @@ release-artifacts: build
 	cp bin/server bin/agent tmp/release/
 	cp bin/server tmp/release/server-v$(RELEASE_VERSION)-linux-amd64
 	cp bin/agent tmp/release/agent-v$(RELEASE_VERSION)-linux-amd64
-	sha256sum tmp/release/server tmp/release/agent tmp/release/server-v$(RELEASE_VERSION)-linux-amd64 tmp/release/agent-v$(RELEASE_VERSION)-linux-amd64 > tmp/release/SHA256SUMS
+	cd tmp/release && sha256sum server agent server-v$(RELEASE_VERSION)-linux-amd64 agent-v$(RELEASE_VERSION)-linux-amd64 > SHA256SUMS
 
 restore-check:
+	mkdir -p tmp
 	TMPDIR=$(CURDIR)/tmp go test ./internal/db -run TestSQLiteBackupRestoreAndMigrations
 
 docker-up:

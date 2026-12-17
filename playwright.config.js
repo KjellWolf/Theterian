@@ -13,16 +13,14 @@ module.exports = defineConfig({
     ignoreHTTPSErrors: true,
     storageState: local ? 'tmp/e2e-storage-state.json' : undefined,
     browserName: 'chromium',
-    launchOptions: {
-      executablePath: process.env.CHROMIUM_PATH || '/usr/bin/chromium'
-    },
+    launchOptions: process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {},
     headless: true,
     screenshot: 'only-on-failure',
     trace: 'retain-on-failure'
   },
   reporter: [['list'], ['html', { open: 'never' }]],
   webServer: local ? {
-    command: 'sh tests/e2e/test-server.sh',
+    command: 'bash tests/e2e/test-server.sh',
     url: 'https://127.0.0.1:18443',
     ignoreHTTPSErrors: true,
     timeout: 120000,
