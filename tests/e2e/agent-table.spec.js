@@ -35,7 +35,7 @@ test.beforeEach(async ({ page }) => {
   await expect(page.locator('#agents tbody tr')).toHaveCount(50);
 });
 
-test('disables an installation context and refreshes its status', async ({ page }) => {
+test('keeps an enrolled host usable and advances onboarding', async ({ page }) => {
   await expect(page.locator('[data-tab="agents-tab"]')).toHaveAttribute('aria-selected', 'true');
   await page.locator('[data-tab="enrollment-tab"]').click();
   await expect(page.locator('#enrollment-tab')).toBeVisible();
@@ -44,8 +44,8 @@ test('disables an installation context and refreshes its status', async ({ page 
   await page.locator('#onboarding-create').click();
   await expect(page.locator('#onboarding-command')).toContainText('/installscript-test.sh');
   await page.locator('#onboarding-wait').click();
-  await page.locator('#onboarding-cancel').click();
-  await expect(page.locator('#onboarding-status')).toContainText('Enrollment cancelled');
+  await expect(page.locator('#onboarding-status')).toContainText('Host enrolled');
+  await expect(page.locator('#onboarding-cancel')).toBeHidden();
   await expect(page.locator('#onboarding-next')).toBeVisible();
 });
 
@@ -120,4 +120,20 @@ test('submits group and tag assignments from agent details', async ({ page }) =>
   const tagRequest = page.waitForRequest(request => request.url().endsWith('/api/agents/agent-000/tags') && request.method() === 'PUT');
   await page.locator('[data-add-tag="agent-000"]').click();
   expect((await tagRequest).postDataJSON()).toEqual({ tags: ['production'] });
+});
+
+test('removes agents from groups in agent and group details', async ({ page }) => {
+  await page.route('**/api/agents/agent-001/groups', route => route.fulfill({ status: 204 }));
+  await page.locator('[data-expand-agent="agent-001"]').click();
+  page.once('dialog', dialog => dialog.accept());
+  const fromAgent = page.waitForRequest(request => request.url().endsWith('/api/agents/agent-001/groups') && request.method() === 'PUT');
+  await page.getByRole('button', {name: 'Remove Agent 001 from Servers'}).click();
+  expect((await fromAgent).postDataJSON()).toEqual({group_ids: []});
+
+  await page.locator('[data-tab="groups-tab"]').click();
+  await page.locator('[data-expand-group="group-1"]').click();
+  page.once('dialog', dialog => dialog.accept());
+  const fromGroup = page.waitForRequest(request => request.url().endsWith('/api/agents/agent-001/groups') && request.method() === 'PUT');
+  await page.getByRole('button', {name: 'Remove host-001 from Servers'}).click();
+  expect((await fromGroup).postDataJSON()).toEqual({group_ids: []});
 });

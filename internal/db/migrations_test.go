@@ -2,6 +2,7 @@ package db
 
 import (
 	"context"
+	"database/sql"
 	"os"
 	"path/filepath"
 	"strings"
@@ -88,5 +89,47 @@ func TestMigrationsCreateDefaultAgentGroup(t *testing.T) {
 	}
 	if _, err := database.Exec(string(contents)); err != nil {
 		t.Fatalf("default group migration is not idempotent: %v", err)
+	}
+}
+
+func TestMigrationRestoresAgentsAfterInstallRevocation(t *testing.T) {
+	database, err := Open(filepath.Join(t.TempDir(), "migration.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer database.Close()
+	if err := Migrate(context.Background(), database, "../../migrations"); err != nil {
+		t.Fatal(err)
+	}
+	for _, statement := range []string{
+		`INSERT INTO agents (id, display_name, hostname, primary_ip, agent_version, certificate_subject, certificate_fingerprint, status) VALUES ('affected', 'Affected', 'affected', '', '', '', 'affected-fingerprint', 'approved')`,
+		`INSERT INTO agents (id, display_name, hostname, primary_ip, agent_version, certificate_subject, certificate_fingerprint, status) VALUES ('rejected', 'Rejected', 'rejected', '', '', '', 'rejected-fingerprint', 'rejected')`,
+		`INSERT INTO agent_certificates (fingerprint, agent_id, expires_at, revoked_at) VALUES ('affected-fingerprint', 'affected', unixepoch() + 3600, unixepoch())`,
+		`INSERT INTO agent_certificates (fingerprint, agent_id, expires_at, revoked_at) VALUES ('rejected-fingerprint', 'rejected', unixepoch() + 3600, unixepoch())`,
+		`INSERT INTO enrollment_tokens (token_hash, expires_at) VALUES (X'01', unixepoch() + 3600), (X'02', unixepoch() + 3600)`,
+		`INSERT INTO agent_installs (id, secret_hash, token_hash, agent_id, status, expires_at) VALUES ('affected-install', X'11', X'01', 'affected', 'revoked', unixepoch() + 3600)`,
+		`INSERT INTO agent_installs (id, secret_hash, token_hash, agent_id, status, expires_at) VALUES ('rejected-install', X'12', X'02', 'rejected', 'revoked', unixepoch() + 3600)`,
+	} {
+		if _, err := database.Exec(statement); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	contents, err := os.ReadFile("../../migrations/025_restore_install_revoked_agents.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := database.Exec(string(contents)); err != nil {
+		t.Fatal(err)
+	}
+	var affected, rejected sql.NullInt64
+	if err := database.QueryRow(`SELECT revoked_at FROM agent_certificates WHERE fingerprint = 'affected-fingerprint'`).Scan(&affected); err != nil {
+		t.Fatal(err)
+	}
+	if err := database.QueryRow(`SELECT revoked_at FROM agent_certificates WHERE fingerprint = 'rejected-fingerprint'`).Scan(&rejected); err != nil {
+		t.Fatal(err)
+	}
+	if affected.Valid || !rejected.Valid {
+		t.Fatalf("migration restored incorrect certificates: affected=%v rejected=%v", affected, rejected)
 	}
 }

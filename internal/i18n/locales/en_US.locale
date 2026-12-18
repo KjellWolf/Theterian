@@ -472,6 +472,8 @@ messages:
   agents.none: "None"
   agents.group_search: "Search group"
   agents.add_to_group: "Add to group"
+  agents.remove_from_group: "Remove {agent} from {group}"
+  agents.confirm_remove_group: "Remove {agent} from group {group}?"
   agents.add_tag: "Add tag"
   agents.approve: "Approve"
   agents.reject: "Reject"

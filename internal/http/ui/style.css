@@ -288,7 +288,10 @@ input:focus, select:focus, .playbook-form textarea:focus { outline: none; border
 .assignment-row input { max-width: 240px; }
 .group-search { margin-top: 12px; }
 .group-members, .group-results { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
-.member { padding: 4px 8px; border: 1px solid var(--line); border-radius: 999px; color: var(--muted); font-size: 12px; }
+.membership-list { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.member { display: inline-flex; align-items: center; gap: 5px; padding: 4px 8px; border: 1px solid var(--line); border-radius: 999px; color: var(--muted); font-size: 12px; }
+.member-remove { min-height: 18px; width: 18px; padding: 0; border: 0; border-radius: 50%; color: var(--muted); background: transparent; font-size: 14px; line-height: 1; }
+.member-remove:hover { color: var(--text); background: rgba(255, 255, 255, .08); }
 .member-result { min-height: 30px; padding: 5px 8px; font-size: 12px; }
 .secondary-action { border-color: var(--line-strong); color: #c6d4ea; background: rgba(46, 65, 102, .28); }
 .command-row { display: flex; align-items: stretch; gap: 10px; margin-top: 16px; }

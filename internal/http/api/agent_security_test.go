@@ -335,6 +335,48 @@ func TestPendingEnrollmentDoesNotBlockNextHost(t *testing.T) {
 	}
 }
 
+func TestSetAgentGroupsCanRemoveAllAndRollsBackInvalidUpdates(t *testing.T) {
+	fixture := newSecurityFixture(t)
+	for _, statement := range []string{
+		`INSERT INTO agents (id, display_name, hostname, primary_ip, agent_version, certificate_subject, certificate_fingerprint, status) VALUES ('grouped-agent', 'Grouped', 'grouped-host', '', '', '', 'grouped-fingerprint', 'approved')`,
+		`INSERT INTO groups (id, name) VALUES ('assigned-group', 'Assigned group')`,
+		`INSERT INTO groups (id, name) VALUES ('retained-group', 'Retained group')`,
+		`INSERT INTO agent_groups (agent_id, group_id) VALUES ('grouped-agent', 'assigned-group')`,
+		`INSERT INTO agent_groups (agent_id, group_id) VALUES ('grouped-agent', 'retained-group')`,
+	} {
+		if _, err := fixture.handler.db.Exec(statement); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mux := http.NewServeMux()
+	mux.HandleFunc("PUT /api/agents/{id}/groups", fixture.handler.setAgentGroups)
+
+	response := serve(mux, http.MethodPut, "/api/agents/grouped-agent/groups", []byte(`{"group_ids":["retained-group"]}`))
+	if response.Code != http.StatusNoContent {
+		t.Fatalf("remove one group: %d %s", response.Code, response.Body)
+	}
+	var retained string
+	if err := fixture.handler.db.QueryRow(`SELECT group_id FROM agent_groups WHERE agent_id = 'grouped-agent'`).Scan(&retained); err != nil || retained != "retained-group" {
+		t.Fatalf("remaining group: group=%q err=%v", retained, err)
+	}
+
+	response = serve(mux, http.MethodPut, "/api/agents/grouped-agent/groups", []byte(`{"group_ids":[]}`))
+	if response.Code != http.StatusNoContent {
+		t.Fatalf("remove all groups: %d %s", response.Code, response.Body)
+	}
+
+	if _, err := fixture.handler.db.Exec(`INSERT INTO agent_groups (agent_id, group_id) VALUES ('grouped-agent', 'assigned-group')`); err != nil {
+		t.Fatal(err)
+	}
+	response = serve(mux, http.MethodPut, "/api/agents/grouped-agent/groups", []byte(`{"group_ids":["missing-group"]}`))
+	if response.Code != http.StatusBadRequest {
+		t.Fatalf("invalid group assignment: %d %s", response.Code, response.Body)
+	}
+	if err := fixture.handler.db.QueryRow(`SELECT group_id FROM agent_groups WHERE agent_id = 'grouped-agent'`).Scan(new(string)); err != nil {
+		t.Fatalf("valid membership was not retained after rollback: %v", err)
+	}
+}
+
 func TestAgentMTLSAndOwnership(t *testing.T) {
 	fixture := newSecurityFixture(t)
 	first := issueTestClient(t, fixture, "first", "approved", time.Hour, true)
@@ -861,13 +903,20 @@ func TestAgentInstallLinkIsHashedBoundAndRevocable(t *testing.T) {
 	if revoked.Code != http.StatusOK {
 		t.Fatalf("revoke install: %d %s", revoked.Code, revoked.Body.String())
 	}
+	status := serve(admin, http.MethodGet, "/api/admin/agent-installs/"+result.ID, nil)
+	if status.Code != http.StatusOK || strings.Contains(status.Body.String(), `"status":"revoked"`) {
+		t.Fatalf("used install revocation marked the enrolled agent revoked: %d %s", status.Code, status.Body)
+	}
 	var installStatus string
 	if err := fixture.handler.db.QueryRow(`SELECT status FROM agent_installs WHERE public_id = ?`, result.ID).Scan(&installStatus); err != nil || installStatus != "revoked" {
 		t.Fatalf("install link was not revoked: status=%q err=%v", installStatus, err)
 	}
 	var revokedAt sql.NullInt64
-	if err := fixture.handler.db.QueryRow(`SELECT revoked_at FROM agent_certificates WHERE fingerprint = 'revocable-fingerprint'`).Scan(&revokedAt); err != nil || !revokedAt.Valid {
-		t.Fatalf("agent certificate was not revoked: revoked_at=%v err=%v", revokedAt, err)
+	if err := fixture.handler.db.QueryRow(`SELECT revoked_at FROM agent_certificates WHERE fingerprint = 'revocable-fingerprint'`).Scan(&revokedAt); err != nil {
+		t.Fatalf("read agent certificate: revoked_at=%v err=%v", revokedAt, err)
+	}
+	if revokedAt.Valid {
+		t.Fatal("revoking an installation link revoked the enrolled agent certificate")
 	}
 	agentsResponse := httptest.NewRecorder()
 	fixture.handler.listAgents(agentsResponse, httptest.NewRequest(http.MethodGet, "/api/agents", nil))
@@ -875,8 +924,8 @@ func TestAgentInstallLinkIsHashedBoundAndRevocable(t *testing.T) {
 	if err := json.Unmarshal(agentsResponse.Body.Bytes(), &agents); err != nil {
 		t.Fatal(err)
 	}
-	if len(agents) != 1 || agents[0].Status != "revoked" {
-		t.Fatalf("revoked agent status not reflected in agent list: %+v", agents)
+	if len(agents) != 1 || agents[0].Status == "revoked" {
+		t.Fatalf("installation revocation revoked the enrolled agent: %+v", agents)
 	}
 	response, err = enrollment.Client().Get(enrollment.URL + "/installscript-" + result.Secret + ".sh")
 	if err != nil {

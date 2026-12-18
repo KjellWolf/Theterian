@@ -377,7 +377,7 @@ func (security *AgentSecurity) getInstallStatus(response http.ResponseWriter, re
 	} else if time.Now().Unix() >= created+300 {
 		workflow = "stale"
 	}
-	if status == "revoked" {
+	if status == "revoked" && !agentID.Valid {
 		workflow = "revoked"
 	}
 	jsonResponse(response, http.StatusOK, map[string]any{"status": workflow, "install_status": status, "expires_at": expires, "agent_id": nullableString(agentID.String), "agent_status": nullableString(agentStatus.String), "last_seen_at": nullableInt(lastSeen)})
@@ -423,10 +423,6 @@ func (security *AgentSecurity) revokeInstall(response http.ResponseWriter, reque
 		return
 	}
 	if _, err := tx.ExecContext(request.Context(), `UPDATE enrollment_tokens SET used_at = COALESCE(used_at, unixepoch()) WHERE token_hash = (SELECT token_hash FROM agent_installs WHERE public_id = ?)`, request.PathValue("id")); err != nil {
-		serverError(response, err)
-		return
-	}
-	if _, err := tx.ExecContext(request.Context(), `UPDATE agent_certificates SET revoked_at = unixepoch() WHERE agent_id = (SELECT agent_id FROM agent_installs WHERE public_id = ?) AND revoked_at IS NULL`, request.PathValue("id")); err != nil {
 		serverError(response, err)
 		return
 	}

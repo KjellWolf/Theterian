@@ -204,6 +204,7 @@ Diese Datei liegt neben der README und ist die verbindliche Liste aller Anforder
 - [x] Pre-Release `v1.0.0-rc.2`: Compose- und Konfigurationsstand für IPv4 veröffentlicht; Go erzeugte aus `0.0.0.0` jedoch weiterhin einen dualen Socket, deshalb durch `v1.0.0-rc.3` ersetzt.
 - [x] Pre-Release `v1.0.0-rc.3`: IPv4- und IPv6-Sockets anhand der konfigurierten Adressfamilie mit `tcp4` beziehungsweise `tcp6` erzwungen; Tag und Image veröffentlicht.
 - [x] Pre-Release `v1.0.0-rc.4`: Aktualisierbare Bibliotheks-Seeds, eine geführte Host-Aktualisierung, neue Bedingungs-Shortcuts und die automatische Default-Agentengruppe veröffentlicht.
-- [ ] Pre-Release `v1.0.0-rc.5`: Verständliche Neustartbedingungen, konsistent englische Seed-Inhalte und automatischen PDF-Zeilenumbruch validieren, taggen und veröffentlichen.
+- [x] Pre-Release `v1.0.0-rc.5`: Verständliche Neustartbedingungen, konsistent englische Seed-Inhalte und automatischen PDF-Zeilenumbruch veröffentlicht.
+- [ ] Pre-Release `v1.0.0-rc.6`: Gruppenmitgliedschaften sicher entfernbar machen und versehentlich gesperrte Agentenidentitäten automatisch wiederherstellen.
 - [ ] R68: Öffentlichen CI-Lauf für den Release prüfen und den 1.0-Tag erst nach erfolgreichem Lauf veröffentlichen.
 - [ ] R75: Version `1.0.0` und vorbereitete Release-Artefakte samt Prüfsummen im öffentlichen Repository veröffentlichen.
