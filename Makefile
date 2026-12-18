@@ -29,7 +29,11 @@ release-artifacts: build
 	cp bin/server bin/agent tmp/release/
 	cp bin/server tmp/release/server-v$(RELEASE_VERSION)-linux-amd64
 	cp bin/agent tmp/release/agent-v$(RELEASE_VERSION)-linux-amd64
-	cd tmp/release && sha256sum server agent server-v$(RELEASE_VERSION)-linux-amd64 agent-v$(RELEASE_VERSION)-linux-amd64 > SHA256SUMS
+	cp .env.example README.md CONTRIBUTING.md SECURITY.md LICENSE tmp/release/
+	cp compose.yaml tmp/release/docker-compose.yml
+	mkdir -p tmp/release/docs
+	cp docs/OPERATIONS.md tmp/release/docs/
+	cd tmp/release && sha256sum server agent server-v$(RELEASE_VERSION)-linux-amd64 agent-v$(RELEASE_VERSION)-linux-amd64 .env.example docker-compose.yml README.md CONTRIBUTING.md SECURITY.md LICENSE docs/OPERATIONS.md > SHA256SUMS
 
 restore-check:
 	mkdir -p tmp

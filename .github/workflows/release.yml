@@ -29,6 +29,7 @@ jobs:
         with:
           name: thetherian-${{ github.ref_type == 'tag' && github.ref_name || 'ci' }}-artifacts
           path: tmp/release/
+          include-hidden-files: true
 
   publish-image:
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
