@@ -133,3 +133,78 @@ func TestMigrationRestoresAgentsAfterInstallRevocation(t *testing.T) {
 		t.Fatalf("migration restored incorrect certificates: affected=%v rejected=%v", affected, rejected)
 	}
 }
+
+func TestMigrationRecreatesMissingAgentCertificates(t *testing.T) {
+	database, err := Open(filepath.Join(t.TempDir(), "migration.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer database.Close()
+	if err := Migrate(context.Background(), database, "../../migrations"); err != nil {
+		t.Fatal(err)
+	}
+	for _, statement := range []string{
+		`INSERT INTO agents (id, display_name, hostname, primary_ip, agent_version, certificate_subject, certificate_fingerprint, status) VALUES ('missing', 'Missing', 'missing', '', '', '', 'missing-fingerprint', 'approved')`,
+		`INSERT INTO agents (id, display_name, hostname, primary_ip, agent_version, certificate_subject, certificate_fingerprint, status) VALUES ('rejected', 'Rejected', 'rejected', '', '', '', 'rejected-fingerprint', 'rejected')`,
+		`INSERT INTO enrollment_tokens (token_hash, expires_at) VALUES (X'21', unixepoch() + 3600), (X'22', unixepoch() + 3600)`,
+		`INSERT INTO agent_installs (id, secret_hash, token_hash, agent_id, status, expires_at) VALUES ('missing-install', X'31', X'21', 'missing', 'revoked', unixepoch() + 3600)`,
+		`INSERT INTO agent_installs (id, secret_hash, token_hash, agent_id, status, expires_at) VALUES ('rejected-install', X'32', X'22', 'rejected', 'revoked', unixepoch() + 3600)`,
+	} {
+		if _, err := database.Exec(statement); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	contents, err := os.ReadFile("../../migrations/026_recreate_missing_agent_certificates.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := database.Exec(string(contents)); err != nil {
+		t.Fatal(err)
+	}
+	var count int
+	if err := database.QueryRow(`SELECT COUNT(*) FROM agent_certificates WHERE fingerprint = 'missing-fingerprint' AND agent_id = 'missing' AND revoked_at IS NULL`).Scan(&count); err != nil {
+		t.Fatal(err)
+	}
+	if count != 1 {
+		t.Fatalf("missing certificate recreated %d times, want 1", count)
+	}
+	if err := database.QueryRow(`SELECT COUNT(*) FROM agent_certificates WHERE fingerprint = 'rejected-fingerprint'`).Scan(&count); err != nil {
+		t.Fatal(err)
+	}
+	if count != 0 {
+		t.Fatal("migration recreated a rejected agent certificate")
+	}
+
+	if _, err := database.Exec(string(contents)); err != nil {
+		t.Fatalf("missing certificate migration is not idempotent: %v", err)
+	}
+}
+
+func TestMigrationClearsSyntheticAgentVersions(t *testing.T) {
+	database, err := Open(filepath.Join(t.TempDir(), "migration.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer database.Close()
+	if err := Migrate(context.Background(), database, "../../migrations"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := database.Exec(`INSERT INTO build_versions (build_id, version) VALUES ('old-build', '1.0.99')`); err != nil {
+		t.Fatal(err)
+	}
+	contents, err := os.ReadFile("../../migrations/027_clear_synthetic_agent_versions.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := database.Exec(string(contents)); err != nil {
+		t.Fatal(err)
+	}
+	var count int
+	if err := database.QueryRow(`SELECT COUNT(*) FROM build_versions`).Scan(&count); err != nil {
+		t.Fatal(err)
+	}
+	if count != 0 {
+		t.Fatalf("synthetic versions remain: %d", count)
+	}
+}

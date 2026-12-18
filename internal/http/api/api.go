@@ -98,7 +98,7 @@ type Handler struct {
 }
 
 func New(database *sql.DB, agentBinaryPath, serverAddress, auditDir string, serverURL ...string) *Handler {
-	handler := &Handler{db: database, agentBinaryPath: agentBinaryPath, serverAddress: serverAddress, auditDir: auditDir, currentVersion: ensureBuildVersion(database)}
+	handler := &Handler{db: database, agentBinaryPath: agentBinaryPath, serverAddress: serverAddress, auditDir: auditDir, currentVersion: ensureBuildVersion()}
 	if len(serverURL) > 0 {
 		handler.upgradeOrigin = serverURL[0]
 	}
@@ -225,7 +225,7 @@ func (h *Handler) listAgents(response http.ResponseWriter, _ *http.Request) {
 		}
 		item.Outdated = reportedVersion != version.Full()
 		item.AgentRelease, item.AgentBuild = splitAgentVersion(reportedVersion)
-		if publicVersion := h.publicBuildVersion(item.AgentBuild); publicVersion != "unbekannt" {
+		if publicVersion := h.publicBuildVersion(item.AgentBuild); publicVersion != "unknown" {
 			item.AgentRelease = publicVersion
 		}
 		item.AgentVersion = item.AgentRelease
@@ -239,51 +239,13 @@ func (h *Handler) listAgents(response http.ResponseWriter, _ *http.Request) {
 
 func (h *Handler) publicBuildVersion(buildID string) string {
 	if buildID == "" {
-		return "unbekannt"
+		return "unknown"
 	}
-	var publicVersion string
-	if err := h.db.QueryRow(`SELECT version FROM build_versions WHERE build_id = ?`, buildID).Scan(&publicVersion); err != nil {
-		return "unbekannt"
-	}
-	return publicVersion
+	return version.Agent
 }
 
-func ensureBuildVersion(database *sql.DB) string {
-	var publicVersion string
-	if database.QueryRow(`SELECT version FROM build_versions WHERE build_id = ?`, version.Build).Scan(&publicVersion) == nil {
-		return publicVersion
-	}
-	publicVersion = version.Agent
-	rows, err := database.Query(`SELECT version FROM build_versions`)
-	if err == nil {
-		defer rows.Close()
-		major, minor, patch := parseVersion(version.Agent)
-		for rows.Next() {
-			var candidate string
-			if rows.Scan(&candidate) == nil {
-				candidateMajor, candidateMinor, candidatePatch := parseVersion(candidate)
-				if candidateMajor > major || candidateMajor == major && (candidateMinor > minor || candidateMinor == minor && candidatePatch >= patch) {
-					patch = candidatePatch + 1
-					publicVersion = fmt.Sprintf("%d.%d.%d", major, minor, patch)
-				}
-			}
-		}
-	}
-	if _, err := database.Exec(`INSERT INTO build_versions (build_id, version) VALUES (?, ?)`, version.Build, publicVersion); err != nil {
-		_ = database.QueryRow(`SELECT version FROM build_versions WHERE build_id = ?`, version.Build).Scan(&publicVersion)
-	}
-	return publicVersion
-}
-
-func parseVersion(value string) (int, int, int) {
-	parts := strings.Split(value, ".")
-	if len(parts) != 3 {
-		return 0, 0, 0
-	}
-	major, _ := strconv.Atoi(parts[0])
-	minor, _ := strconv.Atoi(parts[1])
-	patch, _ := strconv.Atoi(parts[2])
-	return major, minor, patch
+func ensureBuildVersion() string {
+	return version.Agent
 }
 
 func agentTags(metadataJSON string) []string {
@@ -2134,7 +2096,7 @@ func (h *Handler) reapStaleTasks() {
 			slog.Error("reaper: scan stale run failed", "error", err)
 			continue
 		}
-		message := fmt.Sprintf("Task automatisch fehlgeschlagen: seit mehr als %d Minuten keine Aktivität (letzter Laufstart %s)", h.taskTimeoutMinutes(), time.Unix(startedAt, 0).UTC().Format(time.RFC3339))
+		message := fmt.Sprintf("Task failed automatically: no activity for more than %d minutes (run started %s)", h.taskTimeoutMinutes(), time.Unix(startedAt, 0).UTC().Format(time.RFC3339))
 		tx, txErr := h.db.Begin()
 		if txErr != nil {
 			slog.Error("reaper: begin failed", "run_id", runID, "error", txErr)

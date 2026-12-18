@@ -205,6 +205,7 @@ Diese Datei liegt neben der README und ist die verbindliche Liste aller Anforder
 - [x] Pre-Release `v1.0.0-rc.3`: IPv4- und IPv6-Sockets anhand der konfigurierten Adressfamilie mit `tcp4` beziehungsweise `tcp6` erzwungen; Tag und Image veröffentlicht.
 - [x] Pre-Release `v1.0.0-rc.4`: Aktualisierbare Bibliotheks-Seeds, eine geführte Host-Aktualisierung, neue Bedingungs-Shortcuts und die automatische Default-Agentengruppe veröffentlicht.
 - [x] Pre-Release `v1.0.0-rc.5`: Verständliche Neustartbedingungen, konsistent englische Seed-Inhalte und automatischen PDF-Zeilenumbruch veröffentlicht.
-- [ ] Pre-Release `v1.0.0-rc.6`: Gruppenmitgliedschaften sicher entfernbar machen und versehentlich gesperrte Agentenidentitäten automatisch wiederherstellen.
+- [x] Pre-Release `v1.0.0-rc.6`: Gruppenmitgliedschaften sicher entfernbar gemacht und versehentliche Zertifikatssperren getrennt; veröffentlicht.
+- [ ] Pre-Release `v1.0.0-rc.7`: Vollständige Agenten-Zertifikat-Recovery, stabile öffentliche Agentenversionen und geprüfte Inaktivitäts-Timeouts validieren, taggen und veröffentlichen.
 - [ ] R68: Öffentlichen CI-Lauf für den Release prüfen und den 1.0-Tag erst nach erfolgreichem Lauf veröffentlichen.
 - [ ] R75: Version `1.0.0` und vorbereitete Release-Artefakte samt Prüfsummen im öffentlichen Repository veröffentlichen.

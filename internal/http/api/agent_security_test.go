@@ -15,6 +15,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"encoding/pem"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -31,6 +32,7 @@ import (
 	"thetherian/deploy"
 	"thetherian/internal/pki"
 	"thetherian/internal/testdb"
+	"thetherian/internal/version"
 )
 
 type securityFixture struct {
@@ -374,6 +376,74 @@ func TestSetAgentGroupsCanRemoveAllAndRollsBackInvalidUpdates(t *testing.T) {
 	}
 	if err := fixture.handler.db.QueryRow(`SELECT group_id FROM agent_groups WHERE agent_id = 'grouped-agent'`).Scan(new(string)); err != nil {
 		t.Fatalf("valid membership was not retained after rollback: %v", err)
+	}
+}
+
+func TestBuildIDsDoNotCreateSyntheticAgentVersions(t *testing.T) {
+	fixture := newSecurityFixture(t)
+	for index := 0; index < 3; index++ {
+		originalBuild := version.Build
+		version.Build = fmt.Sprintf("build-%d", index)
+		if got := ensureBuildVersion(); got != version.Agent {
+			t.Fatalf("public version for %q = %q, want %q", version.Build, got, version.Agent)
+		}
+		version.Build = originalBuild
+	}
+	var count int
+	if err := fixture.handler.db.QueryRow(`SELECT COUNT(*) FROM build_versions`).Scan(&count); err != nil {
+		t.Fatal(err)
+	}
+	if count != 0 {
+		t.Fatalf("startup created %d synthetic build versions", count)
+	}
+	for _, buildID := range []string{"old-build", "current-build", "random-restart-build"} {
+		if got := fixture.handler.publicBuildVersion(buildID); got != version.Agent {
+			t.Errorf("publicBuildVersion(%q) = %q, want %q", buildID, got, version.Agent)
+		}
+	}
+}
+
+func TestStaleRunningTaskReceivesFailedEndState(t *testing.T) {
+	fixture := newSecurityFixture(t)
+	stale := time.Now().Add(-61 * time.Minute).Unix()
+	for _, statement := range []string{
+		`INSERT INTO agents (id, display_name, hostname, primary_ip, agent_version, certificate_subject, certificate_fingerprint, status) VALUES ('stale-agent', 'Stale', 'stale-host', '', '', '', 'stale-fingerprint', 'approved')`,
+		`INSERT INTO plays (id, name, source_type, content_yaml, content_sha256) VALUES ('stale-play', 'stale-play', 'local', '', '')`,
+		`INSERT INTO tasks (id, play_id, status, target_type, target_id, created_by, started_at) VALUES ('stale-task', 'stale-play', 'running', 'agent', 'stale-agent', 'admin', ?)`,
+		`INSERT INTO task_runs (id, task_id, agent_id, status, started_at) VALUES ('stale-run', 'stale-task', 'stale-agent', 'running', ?)`,
+		`INSERT INTO agent_operations (id, agent_id, kind, task_run_id, status, sequence_no, started_at) VALUES ('stale-operation', 'stale-agent', 'task', 'stale-run', 'running', 1, ?)`,
+	} {
+		args := []any{}
+		if strings.Contains(statement, "?") {
+			args = append(args, stale)
+		}
+		if _, err := fixture.handler.db.Exec(statement, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	fixture.handler.reapStaleTasks()
+
+	var runStatus, operationStatus, taskStatus string
+	var finished sql.NullInt64
+	var message string
+	if err := fixture.handler.db.QueryRow(`SELECT status, finished_at FROM task_runs WHERE id = 'stale-run'`).Scan(&runStatus, &finished); err != nil {
+		t.Fatal(err)
+	}
+	if err := fixture.handler.db.QueryRow(`SELECT status FROM agent_operations WHERE id = 'stale-operation'`).Scan(&operationStatus); err != nil {
+		t.Fatal(err)
+	}
+	if err := fixture.handler.db.QueryRow(`SELECT status FROM tasks WHERE id = 'stale-task'`).Scan(&taskStatus); err != nil {
+		t.Fatal(err)
+	}
+	if err := fixture.handler.db.QueryRow(`SELECT message FROM task_logs WHERE task_run_id = 'stale-run' AND level = 'error'`).Scan(&message); err != nil {
+		t.Fatal(err)
+	}
+	if runStatus != "failed" || operationStatus != "failed" || taskStatus != "failed" || !finished.Valid {
+		t.Fatalf("stale task did not finish: run=%q operation=%q task=%q finished=%v", runStatus, operationStatus, taskStatus, finished)
+	}
+	if !strings.Contains(message, "no activity for more than 60 minutes") {
+		t.Fatalf("unexpected timeout log: %q", message)
 	}
 }
 
