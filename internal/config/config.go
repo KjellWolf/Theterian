@@ -64,13 +64,13 @@ func Load() (Config, error) {
 		}
 	}
 	return Config{
-		WebHTTPAddr:         env("WEB_HTTP_ADDR", ":80"),
-		WebHTTPSAddr:        env("WEB_HTTPS_ADDR", ":443"),
+		WebHTTPAddr:         env("WEB_HTTP_ADDR", "0.0.0.0:80"),
+		WebHTTPSAddr:        env("WEB_HTTPS_ADDR", "0.0.0.0:443"),
 		WebProxyHTTPAddr:    env("WEB_PROXY_HTTP_ADDR", ""),
 		WebTLSDir:           env("WEB_TLS_DIR", filepath.Join(filepath.Dir(dbPath), "webtls")),
 		WebTLSNames:         strings.Split(env("WEB_TLS_NAMES", "localhost,127.0.0.1"), ","),
-		AgentDeployAddr:     env("AGENT_DEPLOY_ADDR", ":44322"),
-		AgentConnectionAddr: env("AGENT_CONNECTION_ADDR", ":44323"),
+		AgentDeployAddr:     env("AGENT_DEPLOY_ADDR", "0.0.0.0:44322"),
+		AgentConnectionAddr: env("AGENT_CONNECTION_ADDR", "0.0.0.0:44323"),
 		DBPath:              dbPath,
 		DatabaseType:        databaseType,
 		PostgresHost:        env("POSTGRES_HOST", ""),

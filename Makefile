@@ -25,6 +25,7 @@ e2e:
 release-check: test vet restore-check build e2e release-artifacts
 
 release-artifacts: build
+	rm -rf tmp/release
 	mkdir -p tmp/release
 	cp bin/server bin/agent tmp/release/
 	cp bin/server tmp/release/server-v$(RELEASE_VERSION)-linux-amd64

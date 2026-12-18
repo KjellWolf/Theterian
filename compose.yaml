@@ -14,14 +14,14 @@ services:
       WEB_TLS_DIR: /data/webtls
       AUDIT_DIR: /data/audit
       AUTO_INIT_PKI: "true"
-      WEB_HTTPS_ADDR: :443
-      AGENT_DEPLOY_ADDR: :44322
-      AGENT_CONNECTION_ADDR: :44323
+      WEB_HTTPS_ADDR: 0.0.0.0:443
+      AGENT_DEPLOY_ADDR: 0.0.0.0:44322
+      AGENT_CONNECTION_ADDR: 0.0.0.0:44323
       TZ: ${TZ:-Europe/Berlin}
     ports:
       - "${WEB_BIND_ADDRESS:-0.0.0.0}:${WEB_HOST_PORT:-443}:443"
-      - "${AGENT_DEPLOY_HOST_PORT:-44322}:44322"
-      - "${AGENT_CONNECTION_HOST_PORT:-44323}:44323"
+      - "${AGENT_DEPLOY_BIND_ADDRESS:-0.0.0.0}:${AGENT_DEPLOY_HOST_PORT:-44322}:44322"
+      - "${AGENT_CONNECTION_BIND_ADDRESS:-0.0.0.0}:${AGENT_CONNECTION_HOST_PORT:-44323}:44323"
     volumes:
       - thetherian-data:/data
       - ./data/sqlite:/data/sqlite

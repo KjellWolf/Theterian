@@ -27,3 +27,26 @@ func TestDatabaseTypeFailsClosed(t *testing.T) {
 		t.Fatalf("postgres backend must be selectable: %v", err)
 	}
 }
+
+func TestListenersDefaultToIPv4(t *testing.T) {
+	for _, key := range []string{"WEB_HTTP_ADDR", "WEB_HTTPS_ADDR", "AGENT_DEPLOY_ADDR", "AGENT_CONNECTION_ADDR"} {
+		t.Setenv(key, "")
+	}
+
+	settings, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if settings.WebHTTPAddr != "0.0.0.0:80" {
+		t.Errorf("unexpected HTTP listener: %q", settings.WebHTTPAddr)
+	}
+	if settings.WebHTTPSAddr != "0.0.0.0:443" {
+		t.Errorf("unexpected HTTPS listener: %q", settings.WebHTTPSAddr)
+	}
+	if settings.AgentDeployAddr != "0.0.0.0:44322" {
+		t.Errorf("unexpected agent deployment listener: %q", settings.AgentDeployAddr)
+	}
+	if settings.AgentConnectionAddr != "0.0.0.0:44323" {
+		t.Errorf("unexpected agent connection listener: %q", settings.AgentConnectionAddr)
+	}
+}

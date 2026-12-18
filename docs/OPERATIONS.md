@@ -27,13 +27,13 @@ make e2e
 - `44322/tcp`: HTTPS für einmaliges Agent-Enrollment, ohne Client-Zertifikat.
 - `44323/tcp`: HTTPS mit verpflichtendem, von der CA geprüftem Agent-Client-Zertifikat für Agent-Anfragen.
 
-Port 80 wird nicht veröffentlicht und es gibt keinen HTTP-Redirect; die Browser-Adresse deshalb ausdrücklich mit `https://` öffnen. Firewall/VPN so konfigurieren, dass nur Administratoren den Web-Port und nur vorgesehene Agenten 44322/44323 erreichen. Compose veröffentlicht diese Ports standardmäßig auf allen Host-Adressen. Der Web-Hostport und seine Bind-Adresse sind mit `WEB_HOST_PORT` und `WEB_BIND_ADDRESS` einstellbar; der Containerport bleibt 443. Der optionale Proxy-HTTP-Listener ist standardmäßig deaktiviert und wird nicht auf dem Host veröffentlicht. Docker- und Host-Administratoren haben Zugriff auf Daten und Schlüssel. Der Healthcheck verbindet sich ausschließlich lokal per TCP mit den drei TLS-Listenern; er prüft weder Zertifikate noch Authentifizierung oder Anwendungsbereitschaft und schafft keinen öffentlichen Health-Endpunkt.
+Port 80 wird nicht veröffentlicht und es gibt keinen HTTP-Redirect; die Browser-Adresse deshalb ausdrücklich mit `https://` öffnen. Firewall/VPN so konfigurieren, dass nur Administratoren den Web-Port und nur vorgesehene Agenten 44322/44323 erreichen. Compose veröffentlicht und der Server bindet diese Ports standardmäßig explizit auf IPv4 (`0.0.0.0`), nicht über einen vom System abhängigen Dual-Stack-Wildcard. Der Web-Hostport und seine Bind-Adresse sind mit `WEB_HOST_PORT` und `WEB_BIND_ADDRESS` einstellbar; für die Agentenports stehen `AGENT_DEPLOY_HOST_PORT` und `AGENT_DEPLOY_BIND_ADDRESS` beziehungsweise `AGENT_CONNECTION_HOST_PORT` und `AGENT_CONNECTION_BIND_ADDRESS` zur Verfügung. Der Containerport bleibt unverändert. Der optionale Proxy-HTTP-Listener ist standardmäßig deaktiviert und wird nicht auf dem Host veröffentlicht. Docker- und Host-Administratoren haben Zugriff auf Daten und Schlüssel. Der Healthcheck verbindet sich ausschließlich lokal per TCP mit den drei TLS-Listenern; er prüft weder Zertifikate noch Authentifizierung oder Anwendungsbereitschaft und schafft keinen öffentlichen Health-Endpunkt.
 
 ## Erstinstallation mit Compose
 
 Für die Installation werden nur `compose.yaml` und `.env.example` aus derselben Version benötigt. Das Image `ghcr.io/kjellwolf/theterian:latest` muss veröffentlicht und für den Nutzer lesbar sein; ansonsten ist ein entsprechendes `docker login` nötig. Ein erfolgreicher Tag-Release veröffentlicht das Image über den Release-Workflow; die Paket-Sichtbarkeit wird in GHCR verwaltet.
 
-Pre-Releases veröffentlichen ausschließlich ihr versionsspezifisches Image und aktualisieren `latest` nicht. Für ein veröffentlichtes Pre-Release dessen Tag explizit in `.env` setzen, z. B. `THETHERIAN_IMAGE=ghcr.io/kjellwolf/theterian:v1.0.0-rc.1`. Pre-Releases sind nicht für den produktiven Einsatz freigegeben.
+Pre-Releases veröffentlichen ausschließlich ihr versionsspezifisches Image und aktualisieren `latest` nicht. Für ein veröffentlichtes Pre-Release dessen Tag explizit in `.env` setzen, z. B. `THETHERIAN_IMAGE=ghcr.io/kjellwolf/theterian:v1.0.0-rc.2`. Pre-Releases sind nicht für den produktiven Einsatz freigegeben.
 
 Der Pre-Release-Tag kennzeichnet Image und Artefaktnamen. Agenten melden die Basisversion `1.0.0` und eine Build-ID; der RC-Tag ist nicht Teil dieser Agenten-Versionsanzeige.
 
@@ -46,7 +46,7 @@ Der Pre-Release-Tag kennzeichnet Image und Artefaktnamen. Agenten melden die Bas
    POSTGRES_PASSWORD=<starkes-eigenes-passwort>
    ```
 
-   `SERVER_ADDRESS` ist der für Agenten erreichbare DNS-Name oder die IP ohne Schema oder Port. Beim ersten Start wird dieser Name in das Agent-Serverzertifikat aufgenommen. `BROWSER_ORIGIN` ist die exakte HTTPS-Origin für den Browser, bei abweichendem Port einschließlich Port. Beide Werte können sich unterscheiden; `127.0.0.1` funktioniert nur lokal. Weitere Origins können mit `BROWSER_ORIGINS` ergänzt werden. `.env` enthält Zugangsdaten und muss entsprechend geschützt werden.
+   `SERVER_ADDRESS` ist der für Agenten erreichbare DNS-Name oder die IP ohne Schema oder Port. Beim ersten Start wird dieser Name in das Agent-Serverzertifikat aufgenommen. `BROWSER_ORIGIN` ist die exakte HTTPS-Origin für den Browser, bei abweichendem Port einschließlich Port. Beide Werte können sich unterscheiden; `127.0.0.1` funktioniert nur lokal. Weitere Origins können mit `BROWSER_ORIGINS` ergänzt werden. Enthält ein Passwort `$`, muss der Wert in der `.env`-Datei in einfache Anführungszeichen gesetzt werden (zum Beispiel `POSTGRES_PASSWORD='...$Veq...'`), damit Docker Compose ihn nicht als Variable interpoliert. Alternativ kann ein Passwort ohne `$` erzeugt werden, etwa mit `openssl rand -hex 32`. `.env` enthält Zugangsdaten und muss entsprechend geschützt werden.
 
 2. Starten und nach erfolgreichem Serverstart das einmalige Token abrufen:
 
