@@ -145,7 +145,15 @@ func main() {
 	}
 	listeners := make([]net.Listener, 0, len(servers))
 	for _, server := range servers {
-		listener, err := net.Listen("tcp", server.Addr)
+		network, err := listenerNetwork(server.Addr)
+		if err != nil {
+			for _, open := range listeners {
+				_ = open.Close()
+			}
+			logger.Error("listen", "address", server.Addr, "error", err)
+			os.Exit(1)
+		}
+		listener, err := net.Listen(network, server.Addr)
 		if err != nil {
 			for _, open := range listeners {
 				_ = open.Close()
@@ -195,6 +203,24 @@ func main() {
 	for _, listener := range listeners {
 		_ = listener.Close()
 	}
+}
+
+func listenerNetwork(address string) (string, error) {
+	host, _, err := net.SplitHostPort(address)
+	if err != nil {
+		return "", err
+	}
+	if host == "" {
+		return "tcp4", nil
+	}
+	ip := net.ParseIP(host)
+	if ip == nil {
+		return "tcp", nil
+	}
+	if ip.To4() != nil {
+		return "tcp4", nil
+	}
+	return "tcp6", nil
 }
 
 func webTLSOptions(settings config.Config) (webtls.Options, error) {

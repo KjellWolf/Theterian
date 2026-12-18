@@ -33,7 +33,7 @@ Port 80 wird nicht veröffentlicht und es gibt keinen HTTP-Redirect; die Browser
 
 Für die Installation werden nur `compose.yaml` und `.env.example` aus derselben Version benötigt. Das Image `ghcr.io/kjellwolf/theterian:latest` muss veröffentlicht und für den Nutzer lesbar sein; ansonsten ist ein entsprechendes `docker login` nötig. Ein erfolgreicher Tag-Release veröffentlicht das Image über den Release-Workflow; die Paket-Sichtbarkeit wird in GHCR verwaltet.
 
-Pre-Releases veröffentlichen ausschließlich ihr versionsspezifisches Image und aktualisieren `latest` nicht. Für ein veröffentlichtes Pre-Release dessen Tag explizit in `.env` setzen, z. B. `THETHERIAN_IMAGE=ghcr.io/kjellwolf/theterian:v1.0.0-rc.2`. Pre-Releases sind nicht für den produktiven Einsatz freigegeben.
+Pre-Releases veröffentlichen ausschließlich ihr versionsspezifisches Image und aktualisieren `latest` nicht. Für ein veröffentlichtes Pre-Release dessen Tag explizit in `.env` setzen, z. B. `THETHERIAN_IMAGE=ghcr.io/kjellwolf/theterian:v1.0.0-rc.3`. Pre-Releases sind nicht für den produktiven Einsatz freigegeben.
 
 Der Pre-Release-Tag kennzeichnet Image und Artefaktnamen. Agenten melden die Basisversion `1.0.0` und eine Build-ID; der RC-Tag ist nicht Teil dieser Agenten-Versionsanzeige.
 
@@ -46,7 +46,7 @@ Der Pre-Release-Tag kennzeichnet Image und Artefaktnamen. Agenten melden die Bas
    POSTGRES_PASSWORD=<starkes-eigenes-passwort>
    ```
 
-   `SERVER_ADDRESS` ist der für Agenten erreichbare DNS-Name oder die IP ohne Schema oder Port. Beim ersten Start wird dieser Name in das Agent-Serverzertifikat aufgenommen. `BROWSER_ORIGIN` ist die exakte HTTPS-Origin für den Browser, bei abweichendem Port einschließlich Port. Beide Werte können sich unterscheiden; `127.0.0.1` funktioniert nur lokal. Weitere Origins können mit `BROWSER_ORIGINS` ergänzt werden. Enthält ein Passwort `$`, muss der Wert in der `.env`-Datei in einfache Anführungszeichen gesetzt werden (zum Beispiel `POSTGRES_PASSWORD='...$Veq...'`), damit Docker Compose ihn nicht als Variable interpoliert. Alternativ kann ein Passwort ohne `$` erzeugt werden, etwa mit `openssl rand -hex 32`. `.env` enthält Zugangsdaten und muss entsprechend geschützt werden.
+   `SERVER_ADDRESS` ist der für Agenten erreichbare DNS-Name oder die IP ohne Schema oder Port. Beim ersten Start wird dieser Name in das Agent-Serverzertifikat aufgenommen. `BROWSER_ORIGIN` ist die exakte HTTPS-Origin für den Browser, bei abweichendem Port einschließlich Port. Beide Werte können sich unterscheiden; `127.0.0.1` funktioniert nur lokal. Weitere Origins können mit `BROWSER_ORIGINS` ergänzt werden. Direkte HTTPS-Anfragen mit einer anderen Host-Angabe werden mit `403 Forbidden` abgewiesen; diese Prüfung ist beabsichtigt. Enthält ein Passwort `$`, muss der Wert in der `.env`-Datei in einfache Anführungszeichen gesetzt werden (zum Beispiel `POSTGRES_PASSWORD='...$Veq...'`), damit Docker Compose ihn nicht als Variable interpoliert. Alternativ kann ein Passwort ohne `$` erzeugt werden, etwa mit `openssl rand -hex 32`. `.env` enthält Zugangsdaten und muss entsprechend geschützt werden.
 
 2. Starten und nach erfolgreichem Serverstart das einmalige Token abrufen:
 

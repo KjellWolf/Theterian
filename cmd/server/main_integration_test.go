@@ -45,6 +45,30 @@ func TestServerProcessHelper(t *testing.T) {
 	main()
 }
 
+func TestListenerNetwork(t *testing.T) {
+	for _, test := range []struct {
+		address string
+		network string
+	}{
+		{":443", "tcp4"},
+		{"0.0.0.0:443", "tcp4"},
+		{"127.0.0.1:443", "tcp4"},
+		{"[::]:443", "tcp6"},
+		{"[2001:db8::1]:443", "tcp6"},
+		{"localhost:443", "tcp"},
+	} {
+		network, err := listenerNetwork(test.address)
+		if err != nil {
+			t.Errorf("listenerNetwork(%q): %v", test.address, err)
+		} else if network != test.network {
+			t.Errorf("listenerNetwork(%q) = %q, want %q", test.address, network, test.network)
+		}
+	}
+	if _, err := listenerNetwork("invalid"); err == nil {
+		t.Fatal("invalid listener address accepted")
+	}
+}
+
 func TestWebConfigurationAndPersistence(t *testing.T) {
 	dir := t.TempDir()
 	for _, key := range []string{"WEB_TLS_DIR", "WEB_TLS_NAMES", "BROWSER_ORIGIN", "BROWSER_ORIGINS", "WEB_PROXY_HTTP_ADDR"} {
