@@ -397,9 +397,39 @@
         ]);
     }
 
+    function conditionShortcuts(step) {
+        const node = flow.nodes.find(item => item.step === step);
+        const ancestors = node ? flowAncestors(node.id) : new Set();
+        const registers = [...new Set(flow.nodes.filter(item => ancestors.has(item.id)).map(item => item.step?.register).filter(Boolean))].sort();
+        return registers.flatMap(result => [
+            {value: `${result}.changed`, text: t('library.condition_changed_shortcut', {result})},
+            {value: `${result}.failed`, text: t('library.condition_failed_shortcut', {result})},
+            {value: `${result}.succeeded`, text: t('library.condition_succeeded_shortcut', {result})}
+        ]);
+    }
+
     function conditionFields(step) {
+        const shortcuts = conditionShortcuts(step);
+        const shortcut = element('select', {
+            on: {change: event => {
+                if (event.target.value) {
+                    step.if = event.target.value;
+                    renderFlow();
+                    renderFlowInspector();
+                }
+            }}
+        }, [
+            element('option', {text: t('library.condition_custom'), value: ''}),
+            ...shortcuts.map(item => element('option', {text: item.text, value: item.value}))
+        ]);
+        shortcut.value = shortcuts.some(item => item.value === step.if) ? step.if : '';
+        const expression = textInput(step.if, value => {
+            step.if = value;
+            shortcut.value = shortcuts.some(item => item.value === value) ? value : '';
+        }, {placeholder: t('library.condition_placeholder')});
         return element('div', {className: 'step-fields'}, [
-            labeled(t('library.label_condition'), textInput(step.if, value => { step.if = value; }, {placeholder: t('library.condition_placeholder')}), 'step-field step-wide')
+            labeled(t('library.condition_saved_result'), shortcut, 'step-field step-wide'),
+            labeled(t('library.label_condition'), expression, 'step-field step-wide')
         ]);
     }
 
@@ -713,8 +743,11 @@
     function conditionDescription(expression) {
         const value = String(expression || '').trim();
         if (!value) return t('library.expr_missing');
-        const changed = /^([a-zA-Z_][a-zA-Z0-9_]*)\.changed$/.exec(value);
-        return changed ? t('library.condition_changed_question', {result: changed[1]}) : t('library.condition_expression_question', {expression: value});
+        const savedResult = /^([a-zA-Z_][a-zA-Z0-9_]*)\.(changed|failed|succeeded)$/.exec(value);
+        if (savedResult) {
+            return t(`library.condition_${savedResult[2]}_question`, {result: savedResult[1]});
+        }
+        return t('library.condition_expression_question', {expression: value});
     }
 
     function flowNodeHTML(node) {

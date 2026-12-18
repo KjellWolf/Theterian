@@ -1,7 +1,7 @@
 const { test, expect } = require('@playwright/test');
 
 test.beforeEach(async ({ page }) => {
-  let installStatus = 'active';
+  let installStatus = 'enrolled';
   const agents = Array.from({ length: 253 }, (_, index) => ({
     id: `agent-${String(index).padStart(3, '0')}`,
     display_name: `Agent ${String(index).padStart(3, '0')}`,
@@ -47,6 +47,29 @@ test('disables an installation context and refreshes its status', async ({ page 
   await page.locator('#onboarding-cancel').click();
   await expect(page.locator('#onboarding-status')).toContainText('Enrollment cancelled');
   await expect(page.locator('#onboarding-next')).toBeVisible();
+});
+
+test('can enroll another host while the previous host is pending approval', async ({ page }) => {
+  let createRequests = 0;
+  await page.route('**/api/admin/agent-installs', async route => {
+    if (route.request().method() === 'POST') {
+      createRequests++;
+      return route.fulfill({ status: 201, json: { id: `install-00${createRequests}`, install_path: `/installscript-test-${createRequests}.sh`, server_pin: 'sha256//AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=', ca_sha256: 'a'.repeat(64), expires_at: 1900000000 } });
+    }
+    return route.fallback();
+  });
+  await page.locator('[data-tab="enrollment-tab"]').click();
+  await page.locator('#onboarding-open').click();
+  await page.locator('#onboarding-create').click();
+  await expect(page.locator('#onboarding-command')).toContainText('/installscript-test-1.sh');
+  await page.locator('#onboarding-wait').click();
+  await expect(page.locator('#onboarding-status')).toContainText('Host enrolled');
+  await expect(page.locator('#onboarding-status')).toContainText('approval pending');
+  await page.locator('#onboarding-next').click();
+  await expect(page.locator('#onboarding-create')).toBeEnabled();
+  await page.locator('#onboarding-create').click();
+  await expect(page.locator('#onboarding-command')).toContainText('/installscript-test-2.sh');
+  expect(createRequests).toBe(2);
 });
 
 test('paginates, sorts and filters the whole agent inventory', async ({ page }) => {

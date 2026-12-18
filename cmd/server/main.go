@@ -84,7 +84,7 @@ func main() {
 	if created, err := library.NewStore(database).Seed(context.Background()); err != nil {
 		logger.Error("seed library", "error", err)
 	} else if created > 0 {
-		logger.Info("library seeded", "modules", created)
+		logger.Info("library seeded", "items", created)
 	}
 
 	if _, err := i18n.Default(); err != nil {

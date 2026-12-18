@@ -372,6 +372,8 @@ func (security *AgentSecurity) getInstallStatus(response http.ResponseWriter, re
 	workflow := "waiting"
 	if lastSeen.Valid {
 		workflow = "active"
+	} else if agentID.Valid {
+		workflow = "enrolled"
 	} else if time.Now().Unix() >= created+300 {
 		workflow = "stale"
 	}
@@ -556,6 +558,9 @@ func (security *AgentSecurity) enroll(response http.ResponseWriter, request *htt
 				_, err = tx.ExecContext(request.Context(), `INSERT INTO agent_groups (agent_id, group_id) VALUES (?, ?)`, id, groupID)
 			}
 		}
+	}
+	if err == nil {
+		_, err = tx.ExecContext(request.Context(), `INSERT INTO agent_groups (agent_id, group_id) SELECT ?, groups.id FROM groups WHERE groups.name = 'Default' AND NOT EXISTS (SELECT 1 FROM agent_groups WHERE agent_id = ?) ON CONFLICT DO NOTHING`, id, id)
 	}
 	if err == nil {
 		err = notification.Enqueue(tx, notification.Event{

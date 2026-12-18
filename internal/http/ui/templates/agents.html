@@ -83,14 +83,15 @@ const escapeHTML = value => String(value ?? '').replace(/[&<>'"]/g, character =>
     }
     function resetOnboarding() {
       clearInterval(onboardingPoll); onboardingInstallID = ''; onboardingSelection.groups.clear(); onboardingSelection.tags.clear();
-      document.querySelector('#onboarding-step-select').hidden = false; document.querySelector('#onboarding-step-command').hidden = true; document.querySelector('#onboarding-step-wait').hidden = true; document.querySelector('#onboarding-group-search').value = ''; document.querySelector('#onboarding-tag-input').value = ''; renderOnboardingTargets();
+      document.querySelector('#onboarding-step-select').hidden = false; document.querySelector('#onboarding-step-command').hidden = true; document.querySelector('#onboarding-step-wait').hidden = true; document.querySelector('#onboarding-group-search').value = ''; document.querySelector('#onboarding-tag-input').value = ''; document.querySelector('#onboarding-command').textContent = ''; document.querySelector('#onboarding-copy').disabled = true; document.querySelector('#onboarding-status').textContent = 'Waiting for host'; document.querySelector('#onboarding-ok').hidden = true; document.querySelector('#onboarding-next').hidden = true; document.querySelector('#onboarding-create').disabled = !enrollmentOrigins; renderOnboardingTargets();
     }
     async function pollOnboarding() {
       try {
         const status = await request(`/api/admin/agent-installs/${encodeURIComponent(onboardingInstallID)}`);
         const label = document.querySelector('#onboarding-status');
-        label.textContent = status.status === 'active' ? `Host active${status.agent_id ? `: ${status.agent_id}` : ''}` : status.status === 'stale' ? 'Host stale after 5 minutes' : status.status === 'revoked' ? 'Enrollment cancelled' : 'Waiting for host';
-        if (status.status === 'active' || status.status === 'stale' || status.status === 'revoked') { clearInterval(onboardingPoll); document.querySelector('#onboarding-ok').hidden = status.status !== 'active'; document.querySelector('#onboarding-next').hidden = false; }
+        label.textContent = status.status === 'active' ? `Host active${status.agent_id ? `: ${status.agent_id}` : ''}` : status.status === 'enrolled' ? `Host enrolled${status.agent_id ? `: ${status.agent_id}` : ''}; approval pending` : status.status === 'stale' ? 'Host stale after 5 minutes' : status.status === 'revoked' ? 'Enrollment cancelled' : 'Waiting for host';
+        if (status.status === 'active' || status.status === 'stale' || status.status === 'revoked') clearInterval(onboardingPoll);
+        if (status.status === 'active' || status.status === 'enrolled' || status.status === 'stale' || status.status === 'revoked') { document.querySelector('#onboarding-ok').hidden = status.status !== 'active'; document.querySelector('#onboarding-next').hidden = false; }
       } catch (error) { document.querySelector('#onboarding-status').textContent = error.message; }
     }
     document.querySelector('#onboarding-group-search').addEventListener('input', renderOnboardingTargets);

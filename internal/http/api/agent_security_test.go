@@ -300,6 +300,41 @@ func TestEnrollmentAtomicAndExpiry(t *testing.T) {
 	}
 }
 
+func TestPendingEnrollmentDoesNotBlockNextHost(t *testing.T) {
+	fixture := newSecurityFixture(t)
+	security := fixture.security
+	admin := http.NewServeMux()
+	security.RegisterAdmin(admin)
+	enrollment := httptest.NewTLSServer(security.EnrollmentHandler())
+	defer enrollment.Close()
+
+	for index, hostname := range []string{"first-host", "second-host"} {
+		created := serve(admin, http.MethodPost, "/api/admin/agent-installs", []byte(`{"ttl_seconds":60,"max_downloads":1}`))
+		if created.Code != http.StatusCreated {
+			t.Fatalf("create install %d: %d %s", index+1, created.Code, created.Body)
+		}
+		var install struct {
+			Secret string `json:"secret"`
+		}
+		if err := json.Unmarshal(created.Body.Bytes(), &install); err != nil {
+			t.Fatal(err)
+		}
+		csr, _ := testCSR(t)
+		body, _ := json.Marshal(enrollmentInput{CSR: csr, Hostname: hostname})
+		if code, response := postTest(t, enrollment.Client(), enrollment.URL+"/api/enrollment", body, install.Secret); code != http.StatusCreated {
+			t.Fatalf("enroll host %d: %d %s", index+1, code, response)
+		}
+	}
+
+	var pending int
+	if err := fixture.handler.db.QueryRow(`SELECT COUNT(*) FROM agents WHERE status = 'pending'`).Scan(&pending); err != nil {
+		t.Fatal(err)
+	}
+	if pending != 2 {
+		t.Fatalf("pending agents = %d, want 2", pending)
+	}
+}
+
 func TestAgentMTLSAndOwnership(t *testing.T) {
 	fixture := newSecurityFixture(t)
 	first := issueTestClient(t, fixture, "first", "approved", time.Hour, true)
@@ -489,6 +524,10 @@ func TestEnrollmentRollbackApprovalAndRenewal(t *testing.T) {
 	var details map[string]any
 	if err := json.Unmarshal([]byte(metadata), &details); err != nil || details["os_family"] != "debian" || ip != "127.0.0.1" {
 		t.Fatalf("agent metadata: %s %s %v", metadata, ip, err)
+	}
+	var groupName string
+	if err := fixture.handler.db.QueryRow(`SELECT groups.name FROM groups JOIN agent_groups ON agent_groups.group_id = groups.id WHERE agent_groups.agent_id = ?`, enrolled.ID).Scan(&groupName); err != nil || groupName != "Default" {
+		t.Fatalf("default agent group: %q %v", groupName, err)
 	}
 	agent := agentServer(t, fixture.security)
 	client := clientWithCertificate(agent, tls.Certificate{Certificate: [][]byte{block.Bytes}, PrivateKey: key})

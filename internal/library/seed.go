@@ -15,11 +15,11 @@ var seedFiles embed.FS
 
 const (
 	seedSettingKey = "library_seed_version"
-	seedVersion    = "1"
+	seedVersion    = "2"
 )
 
-// Seed imports the bundled module set once per database. Modules whose name already exists are skipped.
-// It returns the number of module versions created.
+// Seed imports the bundled library content once per database. Existing names are skipped.
+// It returns the number of modules and runbooks created.
 func (s *Store) Seed(ctx context.Context) (int, error) {
 	var applied string
 	err := s.db.QueryRowContext(ctx, `SELECT value FROM settings WHERE key = ?`, seedSettingKey).Scan(&applied)
@@ -33,30 +33,70 @@ func (s *Store) Seed(ctx context.Context) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	created := 0
+	type seedDocument struct {
+		file   string
+		parsed Import
+	}
+	documents := make([]seedDocument, 0, len(entries))
 	for _, entry := range entries {
 		file := path.Join("seed", entry.Name())
 		content, err := seedFiles.ReadFile(file)
 		if err != nil {
-			return created, err
+			return 0, err
 		}
-		module, err := ParseModule(content)
+		parsed, err := ParseImport(content)
 		if err != nil {
-			return created, fmt.Errorf("%s: %w", file, err)
+			return 0, fmt.Errorf("%s: %w", file, err)
 		}
-		exists, err := s.moduleExists(ctx, module.Name)
+		documents = append(documents, seedDocument{file: file, parsed: parsed})
+	}
+
+	created := 0
+	// Modules must exist before runbooks resolve their references.
+	for _, document := range documents {
+		for _, module := range document.parsed.Modules {
+			exists, err := s.moduleExists(ctx, module.Name)
+			if err != nil {
+				return created, err
+			}
+			if exists {
+				continue
+			}
+			content, err := MarshalModule(module)
+			if err != nil {
+				return created, fmt.Errorf("%s: %w", document.file, err)
+			}
+			report, err := s.Import(ctx, content, false, false)
+			if err != nil {
+				return created, fmt.Errorf("%s: %w", document.file, err)
+			}
+			if !report.Applied {
+				return created, fmt.Errorf("%s: import not applied", document.file)
+			}
+			created++
+		}
+	}
+	for _, document := range documents {
+		if document.parsed.Runbook == nil {
+			continue
+		}
+		exists, err := s.runbookExists(ctx, document.parsed.Runbook.Name)
 		if err != nil {
 			return created, err
 		}
 		if exists {
 			continue
 		}
+		content, err := MarshalRunbook(*document.parsed.Runbook)
+		if err != nil {
+			return created, fmt.Errorf("%s: %w", document.file, err)
+		}
 		report, err := s.Import(ctx, content, false, false)
 		if err != nil {
-			return created, fmt.Errorf("%s: %w", file, err)
+			return created, fmt.Errorf("%s: %w", document.file, err)
 		}
 		if !report.Applied {
-			return created, fmt.Errorf("%s: Import nicht angewendet", file)
+			return created, fmt.Errorf("%s: import not applied", document.file)
 		}
 		created++
 	}
@@ -67,6 +107,14 @@ func (s *Store) Seed(ctx context.Context) (int, error) {
 func (s *Store) moduleExists(ctx context.Context, name string) (bool, error) {
 	var count int
 	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM library_modules WHERE name = ?`, name).Scan(&count); err != nil {
+		return false, err
+	}
+	return count > 0, nil
+}
+
+func (s *Store) runbookExists(ctx context.Context, name string) (bool, error) {
+	var count int
+	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM library_runbooks WHERE name = ?`, name).Scan(&count); err != nil {
 		return false, err
 	}
 	return count > 0, nil

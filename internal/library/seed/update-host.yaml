@@ -1,0 +1,18 @@
+apiVersion: thetherian/v1
+kind: Runbook
+name: update-host
+description: Aktualisiert Pakete und startet den Host nur bei erforderlichem Neustart neu.
+steps:
+  - name: Pakete aktualisieren
+    module: update-packages
+    with:
+      upgrade_mode: safe
+  - name: Neustartanforderung prüfen
+    module: reboot-required
+    register: reboot_check
+  - if: reboot_check.changed
+    then:
+      - name: Host neu starten
+        module: reboot-host
+    else:
+      - end: normal

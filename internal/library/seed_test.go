@@ -2,6 +2,7 @@ package library
 
 import (
 	"context"
+	"strings"
 	"testing"
 )
 
@@ -13,8 +14,22 @@ func TestSeedImportsModulesOnce(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if created != 9 {
-		t.Fatalf("neun Seed-Module erwartet, erhalten %d", created)
+	if created != 10 {
+		t.Fatalf("nine seed modules and one runbook expected, got %d", created)
+	}
+	runbooks, err := store.ListRunbooks(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(runbooks) != 1 || runbooks[0].Name != "update-host" {
+		t.Fatalf("seed runbook missing: %+v", runbooks)
+	}
+	export, err := store.ExportRunbook(ctx, "update-host", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(export.Content), "reboot_check.changed") {
+		t.Fatalf("example runbook has no guided condition: %s", export.Content)
 	}
 	for _, name := range []string{"update-packages", "packages-install", "packages-remove", "reboot-host", "reboot-required", "service-state", "directory-present", "file-content", "time-sync"} {
 		exists, err := store.moduleExists(ctx, name)
@@ -32,6 +47,45 @@ func TestSeedImportsModulesOnce(t *testing.T) {
 	}
 	if again != 0 {
 		t.Fatalf("zweiter Seed darf nichts anlegen, erhalten %d", again)
+	}
+}
+
+func TestSeedUpgradeAddsAllMissingItemsToExistingLibrary(t *testing.T) {
+	store := openStore(t)
+	ctx := context.Background()
+	if _, err := store.Seed(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.db.ExecContext(ctx, `
+		DELETE FROM library_runbooks WHERE name = 'update-host';
+		DELETE FROM plays WHERE name = 'runbook/update-host';
+		DELETE FROM library_modules WHERE name IN ('directory-present', 'file-content');
+		UPDATE settings SET value = '1' WHERE key = ?`, seedSettingKey); err != nil {
+		t.Fatal(err)
+	}
+
+	created, err := store.Seed(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if created != 3 {
+		t.Fatalf("seed upgrade created %d items, want two modules and one runbook", created)
+	}
+	for _, name := range []string{"directory-present", "file-content"} {
+		exists, err := store.moduleExists(ctx, name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !exists {
+			t.Fatalf("seed upgrade did not add module %s", name)
+		}
+	}
+	runbookExists, err := store.runbookExists(ctx, "update-host")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !runbookExists {
+		t.Fatal("seed upgrade did not add update-host")
 	}
 }
 

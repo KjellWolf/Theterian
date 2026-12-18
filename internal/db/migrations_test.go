@@ -1,6 +1,7 @@
 package db
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
@@ -60,5 +61,32 @@ func TestConfigFilenameMigrationPreservesVersions(t *testing.T) {
 	}
 	if _, err := database.Exec(`INSERT INTO library_config_versions (config_id, version, content_text, content_sha256, filename) VALUES ('config', 2, 'original', 'digest', 'different.conf')`); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestMigrationsCreateDefaultAgentGroup(t *testing.T) {
+	database, err := Open(filepath.Join(t.TempDir(), "migration.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer database.Close()
+	if err := Migrate(context.Background(), database, "../../migrations"); err != nil {
+		t.Fatal(err)
+	}
+
+	var id, name string
+	if err := database.QueryRow(`SELECT id, name FROM groups WHERE name = 'Default'`).Scan(&id, &name); err != nil {
+		t.Fatal(err)
+	}
+	if id == "" || name != "Default" {
+		t.Fatalf("default group = %q, %q", id, name)
+	}
+
+	contents, err := os.ReadFile("../../migrations/024_default_agent_group.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := database.Exec(string(contents)); err != nil {
+		t.Fatalf("default group migration is not idempotent: %v", err)
 	}
 }

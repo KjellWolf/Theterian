@@ -33,7 +33,7 @@ Port 80 wird nicht veröffentlicht und es gibt keinen HTTP-Redirect; die Browser
 
 Für die Installation werden nur `compose.yaml` und `.env.example` aus derselben Version benötigt. Das Image `ghcr.io/kjellwolf/theterian:latest` muss veröffentlicht und für den Nutzer lesbar sein; ansonsten ist ein entsprechendes `docker login` nötig. Ein erfolgreicher Tag-Release veröffentlicht das Image über den Release-Workflow; die Paket-Sichtbarkeit wird in GHCR verwaltet.
 
-Pre-Releases veröffentlichen ausschließlich ihr versionsspezifisches Image und aktualisieren `latest` nicht. Für ein veröffentlichtes Pre-Release dessen Tag explizit in `.env` setzen, z. B. `THETHERIAN_IMAGE=ghcr.io/kjellwolf/theterian:v1.0.0-rc.3`. Pre-Releases sind nicht für den produktiven Einsatz freigegeben.
+Pre-Releases veröffentlichen ausschließlich ihr versionsspezifisches Image und aktualisieren `latest` nicht. Für ein veröffentlichtes Pre-Release dessen Tag explizit in `.env` setzen, z. B. `THETHERIAN_IMAGE=ghcr.io/kjellwolf/theterian:v1.0.0-rc.4`. Pre-Releases sind nicht für den produktiven Einsatz freigegeben.
 
 Der Pre-Release-Tag kennzeichnet Image und Artefaktnamen. Agenten melden die Basisversion `1.0.0` und eine Build-ID; der RC-Tag ist nicht Teil dieser Agenten-Versionsanzeige.
 
