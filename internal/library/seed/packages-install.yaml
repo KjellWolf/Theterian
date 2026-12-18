@@ -1,16 +1,16 @@
 apiVersion: thetherian/v1
 kind: Module
 name: packages-install
-description: Installiert ein Paket mit dem Paketmanager des Systems.
+description: Installs packages with the system package manager.
 params:
   - name: package
     type: list
     default: [curl]
-    description: Name eines oder mehrerer Pakete.
+    description: Name of one or more packages.
 variants:
   generic:
     steps:
-      - name: Paket installieren
+      - name: Install packages
         module: package
         with:
           name: "{{ package }}"

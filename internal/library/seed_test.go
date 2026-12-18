@@ -50,6 +50,24 @@ func TestSeedImportsModulesOnce(t *testing.T) {
 	}
 }
 
+func TestSeedContentUsesEnglish(t *testing.T) {
+	entries, err := seedFiles.ReadDir("seed")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, entry := range entries {
+		content, err := seedFiles.ReadFile("seed/" + entry.Name())
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, german := range []string{"description: Stellt", "description: Schreibt", "description: Installiert", "description: Aktualisiert", "description: Prüft", "description: Setzt", "name: Paket", "name: Host ", "name: Neustart"} {
+			if strings.Contains(string(content), german) {
+				t.Errorf("%s contains non-English seed text %q", entry.Name(), german)
+			}
+		}
+	}
+}
+
 func TestSeedUpgradeAddsAllMissingItemsToExistingLibrary(t *testing.T) {
 	store := openStore(t)
 	ctx := context.Background()

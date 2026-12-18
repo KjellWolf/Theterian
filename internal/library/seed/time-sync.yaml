@@ -1,11 +1,11 @@
 apiVersion: thetherian/v1
 kind: Module
 name: time-sync
-description: Schaltet die NTP-Zeitsynchronisation des Hosts ein.
+description: Enables NTP time synchronization on the host.
 variants:
   generic:
     steps:
-      - name: Zeitsynchronisation aktivieren
+      - name: Enable time synchronization
         module: timesync
         with:
           enabled: true

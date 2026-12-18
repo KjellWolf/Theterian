@@ -1,15 +1,15 @@
 apiVersion: thetherian/v1
 kind: Module
 name: directory-present
-description: Stellt sicher, dass ein Verzeichnis existiert.
+description: Ensures that a directory exists.
 params:
   - name: path
     default: /opt/thetherian
-    description: Absoluter Pfad des Verzeichnisses.
+    description: Absolute path of the directory.
 variants:
   generic:
     steps:
-      - name: Verzeichnis anlegen
+      - name: Create directory
         module: file
         with:
           path: "{{ path }}"

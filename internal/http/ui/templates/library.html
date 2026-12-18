@@ -400,16 +400,25 @@
     function conditionShortcuts(step) {
         const node = flow.nodes.find(item => item.step === step);
         const ancestors = node ? flowAncestors(node.id) : new Set();
-        const registers = [...new Set(flow.nodes.filter(item => ancestors.has(item.id)).map(item => item.step?.register).filter(Boolean))].sort();
-        return registers.flatMap(result => [
-            {value: `${result}.changed`, text: t('library.condition_changed_shortcut', {result})},
-            {value: `${result}.failed`, text: t('library.condition_failed_shortcut', {result})},
-            {value: `${result}.succeeded`, text: t('library.condition_succeeded_shortcut', {result})}
-        ]);
+        const results = flow.nodes.filter(item => ancestors.has(item.id) && item.step?.register);
+        return results.sort((left, right) => left.step.register.localeCompare(right.step.register)).flatMap(source => {
+            const result = source.step.register;
+            if (source.step.module === 'reboot-required') {
+                return [{value: `${result}.changed`, text: t('library.condition_reboot_required_shortcut')}];
+            }
+            const label = source.step.name || source.step.module || result;
+            return [
+                {value: `${result}.changed`, text: t('library.condition_changed_shortcut', {result: label})},
+                {value: `${result}.failed`, text: t('library.condition_failed_shortcut', {result: label})},
+                {value: `${result}.succeeded`, text: t('library.condition_succeeded_shortcut', {result: label})}
+            ];
+        });
     }
 
     function conditionFields(step) {
         const shortcuts = conditionShortcuts(step);
+        const node = flow.nodes.find(item => item.step === step);
+        const semantic = conditionContext(node);
         const shortcut = element('select', {
             on: {change: event => {
                 if (event.target.value) {
@@ -423,6 +432,12 @@
             ...shortcuts.map(item => element('option', {text: item.text, value: item.value}))
         ]);
         shortcut.value = shortcuts.some(item => item.value === step.if) ? step.if : '';
+        if (semantic) {
+            shortcut.disabled = true;
+            return element('div', {className: 'step-fields'}, [
+                labeled(t('library.condition_saved_result'), shortcut, 'step-field step-wide')
+            ]);
+        }
         const expression = textInput(step.if, value => {
             step.if = value;
             shortcut.value = shortcuts.some(item => item.value === value) ? value : '';
@@ -740,9 +755,26 @@
         return step.end === 'success' ? t('library.end_success') : t('library.end_normal');
     }
 
-    function conditionDescription(expression) {
+    function conditionContext(node) {
+        const value = String(node?.step?.if || '').trim();
+        const savedResult = /^([a-zA-Z_][a-zA-Z0-9_]*)\.(changed|failed|succeeded)$/.exec(value);
+        if (!savedResult || savedResult[2] !== 'changed') return null;
+        const ancestors = node ? flowAncestors(node.id) : new Set();
+        const source = flow.nodes.find(item => ancestors.has(item.id) && item.step?.register === savedResult[1]);
+        if (source?.step.module !== 'reboot-required') return null;
+        return {
+            title: t('library.condition_reboot_required_title'),
+            description: t('library.condition_reboot_required_question'),
+            then: t('library.condition_reboot_required_yes'),
+            else: t('library.condition_reboot_required_no')
+        };
+    }
+
+    function conditionDescription(expression, node) {
         const value = String(expression || '').trim();
         if (!value) return t('library.expr_missing');
+        const context = conditionContext(node);
+        if (context) return context.description;
         const savedResult = /^([a-zA-Z_][a-zA-Z0-9_]*)\.(changed|failed|succeeded)$/.exec(value);
         if (savedResult) {
             return t(`library.condition_${savedResult[2]}_question`, {result: savedResult[1]});
@@ -762,11 +794,17 @@
             title = endLabels[node.step.end] || 'End';
             meta = endMeta(node.step);
         } else if (kind === 'condition') {
-            meta = conditionDescription(node.step.if);
+            const context = conditionContext(node);
+            if (context) title = context.title;
+            meta = conditionDescription(node.step.if, node);
         }
         let outputs = [[t('library.port_next'), 'out']];
         if (kind === 'condition') {
-            outputs = [[t('library.condition_yes'), 'then', t('library.condition_yes_hint')], [t('library.condition_no'), 'else', t('library.condition_no_hint')]];
+            const context = conditionContext(node);
+            outputs = [
+                [context?.then || t('library.condition_yes'), 'then', t('library.condition_yes_hint')],
+                [context?.else || t('library.condition_no'), 'else', t('library.condition_no_hint')]
+            ];
         } else if (kind === 'end') {
             outputs = [];
         }

@@ -1,9 +1,9 @@
 apiVersion: thetherian/v1
 kind: Module
 name: reboot-required
-description: Prüft, ob der Host nach Updates einen Neustart verlangt. Ergebnis changed, wenn ja.
+description: Checks whether the host requires a reboot after updates and reports a change when it does.
 variants:
   generic:
     steps:
-      - name: Neustart erforderlich prüfen
+      - name: Check whether a reboot is required
         module: reboot_required

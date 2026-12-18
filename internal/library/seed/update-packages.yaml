@@ -1,36 +1,36 @@
 apiVersion: thetherian/v1
 kind: Module
 name: update-packages
-description: Aktualisiert die Paketlisten und installiert verfügbare Updates.
+description: Updates package indexes and installs available updates.
 params:
   - name: upgrade_mode
     default: safe
-    description: Upgrade-Modus (safe, full oder dist bei apt und zypper).
+    description: Upgrade mode (safe, full, or dist for apt and zypper).
 variants:
   debian:
     steps:
-      - name: Paketlisten aktualisieren
+      - name: Update package indexes
         module: apt
         with:
           update_cache: true
-      - name: Pakete aktualisieren
+      - name: Upgrade packages
         module: apt
         with:
           upgrade: "{{ upgrade_mode }}"
   rhel:
     steps:
-      - name: Pakete aktualisieren
+      - name: Upgrade packages
         module: dnf
         with:
           name: "*"
           state: latest
   suse:
     steps:
-      - name: Paketlisten aktualisieren
+      - name: Update package indexes
         module: zypper
         with:
           update_cache: true
-      - name: Pakete aktualisieren
+      - name: Upgrade packages
         module: zypper
         with:
           upgrade: "{{ upgrade_mode }}"

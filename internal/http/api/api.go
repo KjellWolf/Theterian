@@ -839,7 +839,7 @@ func (h *Handler) taskReportPDF(response http.ResponseWriter, request *http.Requ
 		serverError(response, err)
 		return
 	}
-	lines := []string{"Playbook " + playName + " Run Ergebnis", "Start: " + formatPDFTime(startedAt), "Ende: " + formatPDFTime(finishedAt), ""}
+	lines := []string{"Playbook " + playName + " Run Result", "Started: " + formatPDFTime(startedAt), "Finished: " + formatPDFTime(finishedAt), ""}
 	lastAgent := ""
 	for rows.Next() {
 		var created int64
@@ -874,7 +874,7 @@ func (h *Handler) taskReportPDF(response http.ResponseWriter, request *http.Requ
 
 func formatPDFTime(value sql.NullInt64) string {
 	if !value.Valid || value.Int64 == 0 {
-		return "unbekannt"
+		return "unknown"
 	}
 	return time.Unix(value.Int64, 0).UTC().Format(time.RFC3339)
 }
@@ -882,7 +882,9 @@ func formatPDFTime(value sql.NullInt64) string {
 func simplePDF(lines []string) []byte {
 	wrapped := make([]string, 0, len(lines))
 	for _, line := range lines {
-		wrapped = append(wrapped, pdfWrapLine(line, 105)...)
+		for _, paragraph := range strings.Split(strings.ReplaceAll(line, "\r\n", "\n"), "\n") {
+			wrapped = append(wrapped, pdfWrapLine(paragraph, 90)...)
+		}
 	}
 	const linesPerPage = 52
 	pageCount := (len(wrapped) + linesPerPage - 1) / linesPerPage
@@ -929,27 +931,36 @@ func simplePDF(lines []string) []byte {
 }
 
 func pdfEscape(value string) string {
-	value = strings.NewReplacer("ä", "ae", "ö", "oe", "ü", "ue", "Ä", "Ae", "Ö", "Oe", "Ü", "Ue", "ß", "ss").Replace(value)
+	value = pdfText(value)
 	return strings.NewReplacer(`\`, `\\`, "(", `\(`, ")", `\)`, "\n", " ", "\r", " ").Replace(value)
+}
+
+func pdfText(value string) string {
+	return strings.NewReplacer("ä", "ae", "ö", "oe", "ü", "ue", "Ä", "Ae", "Ö", "Oe", "Ü", "Ue", "ß", "ss", "\t", "    ").Replace(value)
 }
 
 func pdfWrapLine(line string, width int) []string {
 	if width < 1 {
-		return []string{line}
+		return []string{pdfText(strings.ReplaceAll(strings.ReplaceAll(line, "\n", " "), "\r", " "))}
 	}
+	line = pdfText(strings.ReplaceAll(strings.ReplaceAll(line, "\n", " "), "\r", " "))
 	if line == "" {
 		return []string{""}
 	}
 	result := []string{}
-	for len(line) > width {
-		cut := strings.LastIndexAny(line[:width+1], " \t")
-		if cut < 1 {
-			cut = width
+	runes := []rune(line)
+	for len(runes) > width {
+		cut := width
+		for index := width; index > 0; index-- {
+			if runes[index] == ' ' {
+				cut = index
+				break
+			}
 		}
-		result = append(result, line[:cut])
-		line = strings.TrimLeft(line[cut:], " \t")
+		result = append(result, string(runes[:cut]))
+		runes = []rune(strings.TrimLeft(string(runes[cut:]), " "))
 	}
-	result = append(result, line)
+	result = append(result, string(runes))
 	return result
 }
 

@@ -1,18 +1,18 @@
 apiVersion: thetherian/v1
 kind: Module
 name: file-content
-description: Schreibt Inhalt in eine Datei auf dem Host.
+description: Writes content to a file on the host.
 params:
   - name: path
     default: /etc/motd
-    description: Absoluter Pfad der Zieldatei.
+    description: Absolute path of the destination file.
   - name: content
     default: ""
-    description: Inhalt der Datei.
+    description: Content of the file.
 variants:
   generic:
     steps:
-      - name: Datei schreiben
+      - name: Write file
         module: copy
         with:
           dest: "{{ path }}"

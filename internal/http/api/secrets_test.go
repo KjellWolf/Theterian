@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"unicode/utf8"
 )
 
 func TestRedactSecretText(t *testing.T) {
@@ -91,6 +92,7 @@ func TestTaskLogsAndReportsRedactNewAndExistingSecrets(t *testing.T) {
 			t.Errorf("persisted log leaked %q: message=%q context=%s", secret, message, contextJSON)
 		}
 	}
+
 	audit, err := os.ReadFile(filepath.Join(handler.auditDir, "task.log"))
 	if err != nil {
 		t.Fatal(err)
@@ -124,5 +126,35 @@ func TestTaskLogsAndReportsRedactNewAndExistingSecrets(t *testing.T) {
 				t.Errorf("task output leaked %q", secret)
 			}
 		}
+	}
+}
+
+func TestPDFWrapLineFitsPageAndPreservesContent(t *testing.T) {
+	long := "https://download.docker.com/linux/debian/versions/stable/amd64/" + strings.Repeat("abcdefghij", 15)
+	wrapped := pdfWrapLine(long, 90)
+	if len(wrapped) < 3 {
+		t.Fatalf("long URL was not wrapped: %q", wrapped)
+	}
+	for _, line := range wrapped {
+		if utf8.RuneCountInString(line) > 90 {
+			t.Errorf("wrapped line has %d characters: %q", utf8.RuneCountInString(line), line)
+		}
+	}
+	if strings.Join(wrapped, "") != long {
+		t.Fatalf("wrapping changed content: %q", strings.Join(wrapped, ""))
+	}
+
+	unicode := pdfWrapLine("Prüfung: "+strings.Repeat("ä", 86), 90)
+	for _, line := range unicode {
+		if utf8.RuneCountInString(line) > 90 {
+			t.Errorf("unicode line has %d characters: %q", utf8.RuneCountInString(line), line)
+		}
+	}
+}
+
+func TestSimplePDFPreservesEmbeddedLineBreaks(t *testing.T) {
+	pdf := string(simplePDF([]string{"first line\nsecond line"}))
+	if !strings.Contains(pdf, "(first line) Tj") || !strings.Contains(pdf, "(second line) Tj") {
+		t.Fatalf("PDF lost embedded line break: %s", pdf)
 	}
 }

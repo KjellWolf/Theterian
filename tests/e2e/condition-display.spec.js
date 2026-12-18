@@ -24,6 +24,35 @@ test('describes conditions with two branch ports', async ({ page }) => {
   expect(result.empty).toBeTruthy();
 });
 
+test('describes reboot requirements without exposing register syntax', async ({ page }) => {
+  await page.route('**/api/settings/server', route => route.fulfill({ json: { setup_completed: 'true' } }));
+  await page.goto('/library');
+  const result = await page.evaluate(() => {
+    flow = emptyFlow();
+    const check = addFlowNode('module', {module: 'reboot-required', name: 'Reboot requirement', register: 'reboot_check'}, 0, 0);
+    const condition = addFlowNode('condition', {if: 'reboot_check.changed'}, 260, 0);
+    flow.edges.push({from: check.id, to: condition.id, port: 'out'});
+    flowSelection = {type: 'node', id: condition.id};
+    const container = document.createElement('div');
+    container.innerHTML = flowNodeHTML(condition);
+    const fields = conditionFields(condition.step);
+    return {
+      title: container.querySelector('.flow-node-head').textContent,
+      description: container.querySelector('.flow-node-meta').textContent,
+      rows: Array.from(container.querySelectorAll('.flow-row'), row => row.textContent),
+      inspectorText: fields.textContent,
+      inspectorDisabled: fields.querySelector('select').disabled,
+      technicalExpressionVisible: fields.textContent.includes('reboot_check.changed')
+    };
+  });
+  expect(result.title).toBe('Is a reboot required?');
+  expect(result.description).toBe('Result of the reboot check');
+  expect(result.rows).toEqual(['Reboot required', 'No reboot']);
+  expect(result.inspectorText).toContain('A reboot is required');
+  expect(result.inspectorDisabled).toBe(true);
+  expect(result.technicalExpressionVisible).toBe(false);
+});
+
 test('preserves shared continuations and explicit ends when converting existing flows', async ({ page }) => {
   await page.route('**/api/settings/server', route => route.fulfill({ json: { setup_completed: 'true' } }));
   await page.goto('/library');
